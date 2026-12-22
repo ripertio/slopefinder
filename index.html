@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Slopefinder</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml"><!-- declared, so browsers do not probe /favicon.ico (404s can trip CrowdSec) -->
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#8FB4D6">
+<meta name="apple-mobile-web-app-title" content="Slopefinder">
+<style>
+:root{--ink:#10243A;--ink2:#4A5A6C;--tile:#EEF2F7;--c30:#F2D43D;--c35:#F28C28;--c40:#E0342B;--c45:#8E3BB5}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:linear-gradient(#7FA7CE,#8FB4D6 40%,#B4C6DA 70%)}
+button,input,select{font:inherit;color:var(--ink)}
+button{cursor:pointer}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+canvas:active{cursor:grabbing}
+
+/* top bar: bulletin chip left, buttons right */
+.bar{position:fixed;top:max(16px,env(safe-area-inset-top));left:16px;right:16px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.bar>*{pointer-events:auto}
+.chip{height:44px;min-width:0;border:0;border-radius:22px;background:#fff;padding:0 14px 0 10px;display:flex;align-items:center;gap:8px;font-size:14px;box-shadow:0 1px 4px #10243a26}
+.chip .txt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lvl{flex:none;width:24px;height:24px;border-radius:6px;font-weight:700;line-height:24px;text-align:center;background:#D5DFEB}
+.round{flex:none;width:44px;height:44px;border:0;border-radius:22px;background:#fff;font-size:22px;line-height:44px;padding:0;box-shadow:0 1px 4px #10243a26}
+.btns{display:flex;gap:8px}
+.status{position:fixed;top:calc(max(16px,env(safe-area-inset-top)) + 56px);left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);background:#fffe;border-radius:14px;padding:6px 12px;font-size:13px;text-align:center}
+
+/* bottom: tap info, legend, direction bar */
+.bottom{position:fixed;left:16px;right:16px;bottom:max(20px,env(safe-area-inset-bottom));max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:10px;pointer-events:none}
+.bottom>*{pointer-events:auto}
+.card{background:#fff;border-radius:14px;padding:12px;font-size:13px}
+.legend{display:flex;justify-content:space-between;gap:6px}
+.legend b{font-weight:400}
+.dir{background:var(--ink);color:#fff;border-radius:14px;padding:4px 4px 12px;text-align:center;font-size:13px}
+.dir .row{display:flex;justify-content:space-between;align-items:center;font-size:16px;font-weight:600}
+.dir button{background:none;border:0;color:#fff;font-size:16px;width:44px;height:44px}
+.fine{background:none;border:0;padding:0;font-size:11px;color:var(--ink);opacity:.8;text-decoration:underline;text-underline-offset:2px}
+
+/* sheets (bulletin, settings) */
+dialog.sheet{border:0;border-radius:22px;padding:22px;width:calc(100% - 32px);max-width:420px;max-height:calc(100dvh - 32px);overflow:auto;
+  margin:auto auto max(16px,env(safe-area-inset-bottom));color:var(--ink);background:#fff}
+dialog.sheet::backdrop{background:#3F566EE6}
+dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first control */
+.sheet>*+*{margin-top:14px}
+.label{font-size:13px;color:var(--ink2)}
+.head{display:flex;gap:14px;align-items:center}
+.badge{flex:none;width:56px;height:56px;border-radius:14px;font-size:30px;font-weight:700;display:flex;align-items:center;justify-content:center;background:#D5DFEB}
+.sheet h1{margin:0;font-size:26px;line-height:1.15}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:13px}
+.tiles>div{background:var(--tile);border-radius:12px;padding:12px}
+.tiles strong{display:block;font-size:18px;font-weight:600}
+.sheet details{font-size:14px;line-height:1.5}
+.sheet summary{min-height:44px;line-height:44px;cursor:pointer}
+.sheet p{margin:6px 0;white-space:pre-line}
+.sheet a{color:#1F5FA8}
+.primary{width:100%;height:52px;border:0;border-radius:14px;background:var(--ink);color:#fff;font-size:16px;font-weight:600}
+.secondary{width:100%;height:44px;border:0;border-radius:14px;background:var(--tile);font-size:15px}
+.field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink2)}
+.field select,.field input{height:44px;border:0;border-radius:12px;background:var(--tile);padding:0 12px;font-size:16px;width:100%}
+.aspects{display:flex;flex-wrap:wrap;gap:6px}
+.aspects label{display:flex;align-items:center;gap:4px;background:var(--tile);border-radius:10px;padding:8px 10px;color:var(--ink)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.warn{background:#FFF1C9;border-radius:12px;padding:10px 12px;font-size:14px}
+.hint{font-size:13px;color:var(--ink2);margin:4px 0 0}
+.offline{border-top:1px solid var(--tile);padding-top:14px}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Panorama mit eingefärbten Steilhängen"></canvas>
+
+<div class="bar">
+  <button id="chip" class="chip" aria-label="Lawinenbericht öffnen"><span id="chipLvl" class="lvl">·</span><span id="chipTxt" class="txt">Lagebericht wird geladen…</span></button>
+  <div class="btns">
+    <button id="settingsBtn" class="round" aria-label="Einstellungen">⚙</button>
+    <button id="gps" class="round" aria-label="Meine Position">◎</button>
+  </div>
+</div>
+<div id="status" class="status" hidden></div>
+
+<div class="bottom">
+  <div id="info" class="card" hidden></div>
+  <div class="card legend">
+    <span><b style="color:var(--c30)">■</b> 30–35°</span><span><b style="color:var(--c35)">■</b> 35–40°</span><span><b style="color:var(--c40)">■</b> 40–45°</span><span><b style="color:var(--c45)">■</b> &gt;45°</span>
+  </div>
+  <div class="dir">
+    <div class="row"><button id="left" aria-label="Nach links drehen">◀</button><span id="dirTxt">–</span><button id="right" aria-label="Nach rechts drehen">▶</button></div>
+  </div>
+  <button id="about" class="fine">Prototyp · Hänge können steiler sein als dargestellt · Grenzen &amp; Quellen</button>
+</div>
+
+<dialog id="bull" class="sheet" tabindex="-1"></dialog>
+
+<dialog id="settings" class="sheet" tabindex="-1">
+  <div class="label">Einstellungen</div>
+  <label class="field">Ansicht
+    <select id="mode">
+      <option value="slope">Alle Steilhänge nach Neigung</option>
+      <option value="bulletin">Nur Brennpunkte laut Lagebericht</option>
+      <option value="manual">Nur Brennpunkte, selbst gewählt</option>
+    </select>
+  </label>
+  <div id="manualOpts" hidden>
+    <label class="field">Ab Höhe (m)<input id="minEl" type="number" step="100" value="1800"></label>
+    <div class="field" style="margin-top:10px">Expositionen<div id="aspects" class="aspects"></div></div>
+  </div>
+  <div class="grid2">
+    <label class="field">Breite<input id="lat" type="number" step="any" value="47.49453"></label>
+    <label class="field">Länge<input id="lon" type="number" step="any" value="10.44531"></label>
+  </div>
+  <button id="go" class="primary">Panorama berechnen</button>
+  <div class="offline">
+    <div class="label">Offline</div>
+    <p id="offlineInfo" class="hint">Noch kein Gebiet gespeichert.</p>
+    <div class="grid2" style="margin-top:10px">
+      <label class="field">Umkreis um den Standort
+        <select id="radius"><option value="2">2 km</option><option value="5" selected>5 km</option><option value="10">10 km</option></select>
+      </label>
+      <button id="saveArea" class="secondary" style="align-self:end">Gebiet speichern</button>
+    </div>
+    <p id="saveEstimate" class="hint"></p>
+    <p class="hint">Speichert Gelände, Gipfelnamen und den aktuellen Lagebericht. Offline zeigt die App, wie alt der Lagebericht ist. Als App installieren: im Browser-Menü „Zum Home-Bildschirm“.</p>
+    <button id="clearOffline" class="secondary" style="margin-top:10px">Offline-Daten löschen</button>
+  </div>
+  <details id="limits">
+    <summary>Grenzen und Datenquellen</summary>
+    <p>Prototyp. Nicht eingefärbt heißt nicht sicher. Immer den offiziellen Lagebericht lesen.</p>
+    <p>Höhendaten: rund um Oberstdorf 10–20 m LiDAR, sonst gröber. Hänge können steiler sein als dargestellt.</p>
+    <p>Nicht berücksichtigt: Auslaufzonen, lokale Triebschneeansammlungen, Schneedeckenaufbau.</p>
+    <p>Waldgrenze angenommen mit 1600 m (Untergrenze) bzw. 1900 m (Obergrenze).</p>
+    <p>Gelände: Digital LiDAR-Terrain Models of Europe (Version 25). Collected and resampled by Sonny. CC BY 4.0.
+      Außerhalb: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Mapzen Terrain Tiles und ihre Quellen</a>.
+      Lagebericht: <a href="https://www.avalanches.org/" target="_blank" rel="noopener">EAWS-Lawinenwarndienste</a>.
+      Gipfelnamen: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a>.</p>
+  </details>
+  <button class="secondary" data-close>Schließen</button>
+</dialog>
+
+<script>
+const TILE='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
+const LOCAL='tiles/'; // built by scripts/build_tiles.py; manifest lists the tiles and their source resolution
+let local={tiles:{},zooms:[]}, localPeaks=null; // localPeaks: tiles/peaks.json from scripts/build_peaks.py
+const NAMES=['N','NE','E','SE','S','SW','W','NW']; // bulletin codes
+const DE={N:'N',NE:'NO',E:'O',SE:'SO',S:'S',SW:'SW',W:'W',NW:'NW'};
+// panorama image covers TOP..BOTTOM degrees; the screen shows a VIEW-degree window of it that can be moved up and down
+const PPD=8, TOP=60, BOTTOM=-60, VIEW=70, W=360*PPD, H=(TOP-BOTTOM)*PPD, MAXD=25000, R=6371000;
+const $=id=>document.getElementById(id);
+const tiles=new Map();
+let pano, hits, peaks=[], view={az:225,el:-5}, busy=false; // default: south-west, centre 5° below the horizon
+const clampEl=el=>Math.max(BOTTOM+VIEW/2,Math.min(TOP-VIEW/2,el));
+const fmt=(v,d=0)=>v.toLocaleString('de-DE',{maximumFractionDigits:d,minimumFractionDigits:d});
+
+NAMES.forEach(n=>{
+  $('aspects').insertAdjacentHTML('beforeend',`<label><input type="checkbox" value="${n}" ${['NW','N','NE','E'].includes(n)?'checked':''}>${DE[n]}</label>`);
+});
+function setStatus(t){ $('status').textContent=t; $('status').hidden=!t; }
+
+// ---- terrain ----
+const zoomFor=d=>d<2000&&local.zooms.includes(14)?14:d<4000?13:d<10000?12:11;
+async function loadManifest(){
+  try{ const r=await fetch(LOCAL+'manifest.json'); if(r.ok) local=await r.json(); }
+  catch(e){ console.warn('no local tiles',e); }
+  try{ const r=await fetch(LOCAL+'peaks.json'); if(r.ok) localPeaks=await r.json(); }
+  catch(e){ console.warn('no local peak list',e); }
+}
+// what the elevation at a point comes from, for the tap info
+function sourceNote(lat,lon,z){
+  const [x,y]=tileXY(lat,lon,z), t=local.tiles[`${z}/${Math.floor(x)}/${Math.floor(y)}`];
+  return t?`Gelände ${fmt(t.res_m)} m LiDAR`:'Gelände grob (Terrain Tiles)';
+}
+function tileXY(lat,lon,z){
+  const n=2**z, r=lat*Math.PI/180;
+  return [(lon+180)/360*n, (1-Math.asinh(Math.tan(r))/Math.PI)/2*n];
+}
+const tileUrl=key=>(key in local.tiles?LOCAL:TILE)+key+'.png';
+function loadTile(z,x,y){
+  const key=`${z}/${x}/${y}`;
+  if(!tiles.has(key)) tiles.set(key,(async()=>{
+    const res=await fetch(tileUrl(key));
+    if(!res.ok) throw new Error('Kachel '+key+': '+res.status);
+    const bmp=await createImageBitmap(await res.blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
+    const cv=new OffscreenCanvas(256,256), g=cv.getContext('2d',{willReadFrequently:true});
+    g.drawImage(bmp,0,0);
+    const p=g.getImageData(0,0,256,256).data, h=new Float32Array(65536);
+    for(let i=0;i<65536;i++) h[i]=p[4*i]*256+p[4*i+1]+p[4*i+2]/256-32768;
+    tiles.set(key+':d',h);
+  })().catch(e=>{ tiles.delete(key); throw e; })); // allow a retry, e.g. back online
+  return tiles.get(key);
+}
+function pixel(z,px,py){
+  const d=tiles.get(`${z}/${px>>8}/${py>>8}:d`);
+  return d?d[(py&255)*256+(px&255)]:NaN;
+}
+function elev(lat,lon,z){
+  const [tx,ty]=tileXY(lat,lon,z), x=tx*256-.5, y=ty*256-.5, i=Math.floor(x), j=Math.floor(y), fx=x-i, fy=y-j;
+  return (pixel(z,i,j)*(1-fx)+pixel(z,i+1,j)*fx)*(1-fy)+(pixel(z,i,j+1)*(1-fx)+pixel(z,i+1,j+1)*fx)*fy;
+}
+function move(lat,lon,az,d){
+  const a=az*Math.PI/180;
+  return [lat+d*Math.cos(a)/111320, lon+d*Math.sin(a)/(111320*Math.cos(lat*Math.PI/180))];
+}
+// slope in degrees and aspect = compass direction the slope faces
+function terrain(lat,lon,z){
+  const s=40075016*Math.cos(lat*Math.PI/180)/(256*2**z);
+  const e=(la,lo)=>elev(la,lo,z);
+  const dx=(e(...move(lat,lon,90,s))-e(...move(lat,lon,270,s)))/(2*s);
+  const dy=(e(...move(lat,lon,0,s))-e(...move(lat,lon,180,s)))/(2*s);
+  return {slope:Math.atan(Math.hypot(dx,dy))*180/Math.PI, aspect:(Math.atan2(-dx,-dy)*180/Math.PI+360)%360};
+}
+const aspectName=a=>NAMES[Math.round(a/45)%8];
+// finest zoom from z down that has data here (offline, finer tiles can be missing)
+function elevBest(lat,lon,z){
+  for(;z>=11;z--){ const h=elev(lat,lon,z); if(Number.isFinite(h)) return {h,z}; }
+  return {h:NaN,z:-1};
+}
+
+async function loadArea(lat,lon){
+  const need=new Set();
+  for(let az=0;az<360;az+=1) for(let d=0;d<=MAXD+200;d+=150){
+    const [la,lo]=move(lat,lon,az,d);
+    for(const z of [zoomFor(d),zoomFor(Math.max(0,d-150)),zoomFor(d+150)]){
+      const [x,y]=tileXY(la,lo,z);
+      for(const ox of [-.02,.02]) for(const oy of [-.02,.02]) need.add(`${z}/${Math.floor(x+ox)}/${Math.floor(y+oy)}`);
+    }
+  }
+  let done=0, missing=0;
+  await Promise.all([...need].map(async k=>{
+    try{ await loadTile(...k.split('/').map(Number)); }catch(e){ missing++; }
+    setStatus(`Gelände wird geladen ${++done}/${need.size}`);
+  }));
+  return missing; // offline outside a saved area: render what is there, but say so
+}
+// every tile a panorama from any point within rKm of (lat,lon) can need (see zoomFor)
+function areaTiles(lat,lon,rKm){
+  const keys=new Set(), reach={11:MAXD+200,12:10000,13:4000,14:2000};
+  for(const z of [11,12,13,14]){
+    if(z===14&&!local.zooms.includes(14)) continue;
+    const m=rKm*1000+reach[z]+300;
+    const [x0,y0]=tileXY(move(lat,lon,0,m)[0],move(lat,lon,270,m)[1],z), [x1,y1]=tileXY(move(lat,lon,180,m)[0],move(lat,lon,90,m)[1],z);
+    for(let x=Math.floor(x0);x<=Math.floor(x1);x++) for(let y=Math.floor(y0);y<=Math.floor(y1);y++) keys.add(`${z}/${x}/${y}`);
+  }
+  return [...keys];
+}
+
+// ---- avalanche bulletin (EAWS data) ----
+const REGIONS=['DE-BY','AT-08','AT-07'];
+const BULL='https://static.avalanche.report/eaws_bulletins/';
+const TREELINE={lower:1600,upper:1900}; // assumption, chosen to include more terrain
+const LEVELS={low:[1,'gering'],moderate:[2,'mäßig'],considerable:[3,'erheblich'],high:[4,'groß'],very_high:[5,'sehr groß']};
+const LEVEL_BG=['#D5DFEB','#B5DC6A','#F2D43D','#F28C28','#E0342B','#7A1F1F'];
+const PROBLEM={new_snow:'Neuschnee',wind_slab:'Triebschnee',persistent_weak_layers:'Altschnee',wet_snow:'Nassschnee',gliding_snow:'Gleitschnee',cornices:'Wechten',no_distinct_avalanche_problem:'Kein ausgeprägtes Lawinenproblem',favourable_situation:'Günstige Situation'};
+const PERIOD={earlier:'vormittags',later:'nachmittags'};
+let bulletin=null, bulletinNote='', shownKey=null, regionCache={};
+// small local store for what the service worker must not cache blindly (bulletins, peak names)
+const load=k=>{ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } };
+const save=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){ console.warn('storage full',k,e); } };
+const fmtTime=t=>new Date(t).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'});
+function ago(t){
+  const m=(Date.now()-t)/6e4;
+  return m<60?`vor ${Math.max(1,Math.round(m))} min`:m<2880?`vor ${Math.round(m/60)} h`:`vor ${Math.round(m/1440)} Tagen`;
+}
+const validNow=(b,now=Date.now())=>Date.parse(b.validTime.startTime)<=now&&now<Date.parse(b.validTime.endTime);
+
+function inRing(x,y,ring){
+  let inside=false;
+  for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const [xi,yi]=ring[i], [xj,yj]=ring[j];
+    if((yi>y)!==(yj>y) && x<(xj-xi)*(y-yi)/(yj-yi)+xi) inside=!inside;
+  }
+  return inside;
+}
+// region outlines: the service worker keeps a copy for offline use
+async function regionFeatures(code){
+  if(!regionCache[code]){
+    const r=await fetch(`https://regions.avalanches.org/micro-regions/${code}_micro-regions.geojson.json`);
+    if(!r.ok) throw new Error('Regionsdatei '+r.status);
+    regionCache[code]=(await r.json()).features;
+  }
+  return regionCache[code];
+}
+async function findRegion(lat,lon){
+  const today=new Date().toISOString().slice(0,10);
+  for(const code of REGIONS){
+    for(const f of await regionFeatures(code)){
+      const p=f.properties;
+      if((p.end_date&&p.end_date<today)||(p.start_date&&p.start_date>today)) continue;
+      const polys=f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates;
+      if(polys.some(q=>inRing(lon,lat,q[0])&&!q.slice(1).some(h=>inRing(lon,lat,h)))) return {code,id:p.id};
+    }
+  }
+  return null;
+}
+// The current bulletin file of a warning service, stored with the time it was fetched.
+// Throws when offline; returns null when no current file exists.
+async function fetchBulletinFile(code){
+  const now=Date.now();
+  // a bulletin published in the afternoon is filed under the next day
+  for(const offset of [1,0]){
+    const day=new Date(now+offset*864e5).toISOString().slice(0,10);
+    for(const suffix of ['.de.json','.json']){
+      const res=await fetch(`${BULL}${day}/${day}-${code}${suffix}`);
+      if(!res.ok) continue;
+      const list=(await res.json()).bulletins||[];
+      if(list.some(b=>validNow(b,now))){ save('bulletins:'+code,{fetchedAt:now,bulletins:list}); return list; }
+    }
+  }
+  return null;
+}
+async function fetchBulletin(code,id){
+  return (await fetchBulletinFile(code))?.find(b=>b.regions.some(r=>r.regionID===id)&&validNow(b))||null;
+}
+// newest stored bulletin for a region, for offline use
+function storedBulletin(code,id){
+  const s=load('bulletins:'+code);
+  const b=s?.bulletins.filter(b=>b.regions.some(r=>r.regionID===id))
+    .sort((a,c)=>Date.parse(c.validTime.endTime)-Date.parse(a.validTime.endTime))[0];
+  return b?{b,fetchedAt:s.fetchedAt}:null;
+}
+function bound(v,kind){ return v===undefined?null:v==='treeline'?TREELINE[kind]:+v; }
+function problemHits(p,h,aspect){
+  const lo=bound(p.elevation?.lowerBound,'lower'), hi=bound(p.elevation?.upperBound,'upper');
+  return (!p.aspects?.length||p.aspects.includes(aspect)) && (lo===null||h>=lo) && (hi===null||h<=hi);
+}
+function elevationText(e){
+  const t=v=>v==='treeline'?'Waldgrenze':v+' m', lo=e?.lowerBound, hi=e?.upperBound;
+  return lo&&hi?`${t(lo)} bis ${t(hi)}`:lo?`ab ${t(lo)}`:hi?`bis ${t(hi)}`:'alle Höhenlagen';
+}
+// "NW bis O" for a contiguous range, otherwise a list
+function aspectText(list,sep){
+  if(!list?.length||list.length>=8) return 'alle';
+  const set=new Set(list), starts=NAMES.filter((n,i)=>set.has(n)&&!set.has(NAMES[(i+7)%8]));
+  if(starts.length!==1) return NAMES.filter(n=>set.has(n)).map(n=>DE[n]).join(', ');
+  let i=NAMES.indexOf(starts[0]); const first=NAMES[i];
+  while(set.has(NAMES[(i+1)%8])) i=(i+1)%8;
+  return first===NAMES[i]?DE[first]:DE[first]+sep+DE[NAMES[i]];
+}
+const problemName=p=>p?PROBLEM[p.problemType]||p.problemType:'Kein Lawinenproblem angegeben';
+const ratings=b=>(b.dangerRatings||[]).filter(r=>LEVELS[r.mainValue]);
+const maxLevel=b=>Math.max(0,...ratings(b).map(r=>LEVELS[r.mainValue][0]));
+function dangerText(b){
+  const r=ratings(b);
+  if(!r.length) return 'Keine Gefahrenstufe angegeben';
+  if(new Set(r.map(x=>x.mainValue)).size===1) return 'Gefahrenstufe '+LEVELS[r[0].mainValue][1];
+  return 'Gefahrenstufe '+[...new Set(r.map(x=>`${LEVELS[x.mainValue][1]} ${elevationText(x.elevation)}${PERIOD[x.validTimePeriod]?' ('+PERIOD[x.validTimePeriod]+')':''}`))].join(', ');
+}
+// bulletin texts can carry <br/> and other markup: keep line breaks, drop tags (shown as text only)
+const plain=t=>t.replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]*>/g,'');
+function el(tag,text,parent,cls){
+  const e=document.createElement(tag); if(text) e.textContent=text; if(cls) e.className=cls; parent.append(e); return e;
+}
+function setLevel(node,n,unknown){
+  node.textContent=n||unknown; node.style.background=LEVEL_BG[n]; node.style.color=n===5?'#fff':'';
+}
+// an expired (stored) bulletin is shown for information but never used to filter slopes
+const usableBulletin=()=>bulletin&&!bulletin.expired?bulletin:null;
+const published=b=>Date.parse(b.b.publicationTime)||b.fetchedAt;
+function updateChip(){
+  if(!bulletin){
+    setLevel($('chipLvl'),0,'!'); $('chipTxt').textContent='Kein gültiger Lagebericht';
+  }else if(bulletin.expired){
+    setLevel($('chipLvl'),0,'!'); $('chipTxt').textContent=`Lagebericht abgelaufen · Stand ${ago(published(bulletin))}`;
+  }else{
+    const main=(bulletin.b.avalancheProblems||[])[0];
+    setLevel($('chipLvl'),maxLevel(bulletin.b),'?');
+    $('chipTxt').textContent=(main?`${problemName(main)} · ${aspectText(main.aspects,'–')}`:dangerText(bulletin.b))
+      +(bulletin.offline?` · Stand ${ago(published(bulletin))}`:'');
+  }
+}
+function showBulletin(){
+  const box=$('bull'); box.replaceChildren();
+  const f=t=>new Date(t).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'});
+  const label=el('div','Lawinenbericht',box,'label'), head=el('div','',box,'head');
+  const badge=el('div','',head,'badge'), titles=el('div','',head);
+  if(!bulletin){
+    setLevel(badge,0,'!');
+    el('h1','Kein gültiger Lagebericht',titles);
+    el('p',bulletinNote,box);
+    el('p','In der Ansicht „Nur Brennpunkte laut Lagebericht“ werden darum alle Steilhänge eingefärbt.',box);
+  }else{
+    const {b,name,id}=bulletin, [main,...rest]=b.avalancheProblems||[];
+    label.textContent=`Lawinenbericht · ${name||id} · `+(bulletin.offline?'offline gespeichert':`gültig bis ${f(b.validTime.endTime)}`);
+    setLevel(badge,maxLevel(b),'?');
+    el('h1',problemName(main),titles);
+    el('div',dangerText(b),titles);
+    if(bulletin.offline){
+      const pub=published(bulletin);
+      el('p',`Offline: Stand ${f(pub)} (${ago(pub)}). Neuere Meldungen sind möglich.`
+        +(bulletin.expired?`\nAbgelaufen seit ${f(b.validTime.endTime)}. Brennpunkte werden darum nicht gefiltert, alle Steilhänge sind eingefärbt.`
+          :` Gültig bis ${f(b.validTime.endTime)}.`),box,'warn');
+    }
+    if(main){
+      const t=el('div','',box,'tiles');
+      el('strong',aspectText(main.aspects,' bis '),el('div','Exposition',t));
+      el('strong',elevationText(main.elevation),el('div','Höhe',t));
+      if(PERIOD[main.validTimePeriod]) el('p','Gilt '+PERIOD[main.validTimePeriod]+'.',box);
+    }
+    const more=el('details','',box);
+    el('summary','Beschreibung und weitere Probleme',more);
+    for(const p of rest) el('p',`Auch: ${problemName(p)} · ${elevationText(p.elevation)} · ${aspectText(p.aspects,' bis ')}${PERIOD[p.validTimePeriod]?' ('+PERIOD[p.validTimePeriod]+')':''}`,more);
+    for(const text of [b.avalancheActivity?.highlights,b.avalancheActivity?.comment,b.snowpackStructure?.comment,b.travelAdvisory?.comment]) if(text) el('p',plain(text),more);
+    el('p',`Region ${name||''} (${id}) · gültig ${f(b.validTime.startTime)} bis ${f(b.validTime.endTime)}`,more);
+    const a=el('a','Offizieller Lagebericht',el('p','',more)); a.href=/^https:/.test(b.source?.provider?.website)?b.source.provider.website:'https://www.avalanches.org/'; a.target='_blank'; a.rel='noopener';
+  }
+  el('button','Zum Panorama',box,'primary').onclick=()=>box.close();
+  if(!box.open) box.showModal();
+  box.focus();
+}
+async function loadBulletin(lat,lon){
+  bulletin=null; bulletinNote='';
+  try{
+    const region=await findRegion(lat,lon);
+    if(!region) bulletinNote='Dieser Standort liegt außerhalb der abgedeckten Regionen (Bayern, Vorarlberg, Tirol).';
+    else{
+      const regionName=b=>b.regions.find(r=>r.regionID===region.id)?.name;
+      let b=null, offline=false;
+      try{ b=await fetchBulletin(region.code,region.id); }catch(e){ offline=true; }
+      if(b) bulletin={b,id:region.id,name:regionName(b)};
+      else if(offline){
+        const s=storedBulletin(region.code,region.id);
+        if(s) bulletin={b:s.b,id:region.id,name:regionName(s.b),offline:true,fetchedAt:s.fetchedAt,expired:Date.now()>=Date.parse(s.b.validTime.endTime)};
+        else bulletinNote=`Offline, und für Region ${region.id} ist kein Lagebericht gespeichert.`;
+      }
+      else bulletinNote=`Für Region ${region.id} wurde kein gültiger Lagebericht gefunden. Bitte beim offiziellen Lawinenwarndienst nachsehen.`;
+    }
+  }catch(e){ bulletinNote='Der Lagebericht konnte nicht geladen werden: '+e.message; }
+  updateChip();
+  // popup on start, and again only when the bulletin shown changes
+  const key=bulletin?bulletin.id+bulletin.b.validTime.startTime+(bulletin.offline?'offline':''):bulletinNote;
+  if(key!==shownKey){ shownKey=key; showBulletin(); }
+}
+$('chip').onclick=showBulletin;
+
+// ---- panorama ----
+const SNOW=[241,245,249], SHADOW=[124,148,178], HAZE=[180,198,218];
+const mix=(a,b,t)=>a.map((v,i)=>v*(1-t)+b[i]*t);
+function colour(t,h,d){
+  const wanted=[...document.querySelectorAll('#aspects input:checked')].map(c=>c.value);
+  // winter relief: snow lit from the north-west, shadowed faces turn blue-grey with steepness
+  const lit=Math.cos((t.aspect-315)*Math.PI/180), k=Math.min(1,t.slope/35);
+  const light=Math.max(0,Math.min(1,.8+.3*lit*k));
+  let c=mix(SHADOW,SNOW,light);
+  const mode=$('mode').value, a=aspectName(t.aspect);
+  // without a bulletin, show all steep slopes rather than none
+  const hot=mode==='slope' || (mode==='manual' ? h>=+$('minEl').value && wanted.includes(a)
+    : !usableBulletin() || (bulletin.b.avalancheProblems||[]).some(p=>problemHits(p,h,a)));
+  if(hot && t.slope>=30){
+    const k=t.slope<35?[242,212,61]:t.slope<40?[242,140,40]:t.slope<45?[224,52,43]:[142,59,181];
+    c=k.map(v=>v*(.75+.25*light));
+  }
+  return mix(c,HAZE,Math.min(.65,d/MAXD*.8));
+}
+
+function renderPanorama(lat,lon){
+  const eye=elevBest(lat,lon,zoomFor(0)).h+10;
+  const img=new ImageData(W,H);
+  hits=new Array(W);
+  for(let col=0;col<W;col++){
+    const az=col/PPD; let lowest=H; hits[col]=[];
+    for(let d=8;d<MAXD;d+=Math.max(3,d*.008)){ // fine steps near the viewer, or close terrain turns into blocks
+      const [la,lo]=move(lat,lon,az,d), {h,z}=elevBest(la,lo,zoomFor(d));
+      if(z<0) continue; // no data at all: leave a gap, reported as missing tiles
+      const drop=d*d/(2*R)*.87;
+      const ang=Math.atan((h-drop-eye)/d)*180/Math.PI;
+      const row=Math.max(0,Math.round((TOP-ang)*PPD));
+      if(!(row<lowest)) continue;
+      const t=terrain(la,lo,z);
+      if(!Number.isFinite(t.slope)) continue; // slope unknown (tile edge): never draw it as uncoloured, i.e. "safe"
+      const c=colour(t,h,d);
+      for(let y=row;y<lowest;y++) img.data.set([c[0],c[1],c[2],255],(y*W+col)*4);
+      hits[col].push({top:row,bottom:lowest,h,d,la,lo,z,...t});
+      lowest=row;
+    }
+  }
+  pano=new OffscreenCanvas(W,H);
+  pano.getContext('2d').putImageData(img,0,0);
+}
+
+// Peak names from OpenStreetMap. Inside the tile area they come with the tiles (tiles/peaks.json),
+// because the public Overpass servers are often overloaded. Elsewhere Overpass is asked (two servers);
+// every answer is kept locally for offline use.
+const OVERPASS=['https://overpass-api.de/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+async function fetchPeaks(lat,lon,radius){
+  const q=`[out:json][timeout:25];node[natural=peak][name](around:${Math.round(radius)},${lat},${lon});out;`;
+  let last;
+  for(const url of OVERPASS){
+    try{
+      // busy servers can hold a request for minutes: give up after 20 s
+      const res=await fetch(url,{method:'POST',body:new URLSearchParams({data:q}),signal:AbortSignal.timeout(20000)});
+      if(!res.ok) throw new Error('Overpass '+res.status);
+      const elements=(await res.json()).elements, store=load('peaks')||{};
+      for(const n of elements) store[n.id]=[n.tags.name,n.lat,n.lon,parseFloat(n.tags.ele)||0];
+      save('peaks',store);
+      return elements;
+    }catch(e){ last=e; }
+  }
+  throw last;
+}
+function peaksNear(list,lat,lon,radius){
+  return list.map(([name,la,lo,ele])=>({lat:la,lon:lo,tags:{name,ele:ele||''}}))
+    .filter(n=>Math.hypot((n.lat-lat)*111320,(n.lon-lon)*111320*Math.cos(lat*Math.PI/180))<=radius);
+}
+const storedPeaks=(lat,lon,radius)=>peaksNear(Object.values(load('peaks')||{}),lat,lon,radius);
+// does the local peak list cover everything within radius?
+function localPeaksCover(lat,lon,radius){
+  const b=localPeaks?.bbox, dlat=radius/111320, dlon=radius/(111320*Math.cos(lat*Math.PI/180));
+  return !!b&&lat-dlat>=b[1]&&lat+dlat<=b[3]&&lon-dlon>=b[0]&&lon+dlon<=b[2];
+}
+async function loadPeaks(lat,lon){
+  peaks=[];
+  let elements;
+  if(localPeaksCover(lat,lon,MAXD)) elements=peaksNear(localPeaks.peaks,lat,lon,MAXD);
+  else try{ elements=await fetchPeaks(lat,lon,MAXD); }catch(e){ elements=storedPeaks(lat,lon,MAXD); }
+  try{
+    const eye=elevBest(lat,lon,zoomFor(0)).h+10;
+    for(const n of elements){
+      const dy=(n.lat-lat)*111320, dx=(n.lon-lon)*111320*Math.cos(lat*Math.PI/180), d=Math.hypot(dx,dy);
+      const h=parseFloat(n.tags.ele)||elevBest(n.lat,n.lon,zoomFor(d)).h;
+      if(d<200||!h) continue;
+      const az=(Math.atan2(dx,dy)*180/Math.PI+360)%360;
+      const row=(TOP-Math.atan((h-d*d/(2*R)*.87-eye)/d)*180/Math.PI)*PPD;
+      const col=Math.round(az*PPD)%W;
+      // visible if terrain at about this distance reaches the screen
+      if(hits[col].some(s=>Math.abs(s.d-d)<Math.max(250,d*.05))) peaks.push({name:n.tags.name,h,col,row,d});
+    }
+    peaks.sort((a,b)=>b.h-a.h);
+  }catch(e){ console.warn('peaks unavailable',e); }
+}
+
+const cv=$('c'), g=cv.getContext('2d');
+const scale=()=>cv.clientHeight/(VIEW*PPD);
+const offY=()=>(TOP-view.el-VIEW/2)*PPD; // first panorama row on screen
+function updateDir(){
+  const i=Math.round(view.az/45)%8;
+  $('dirTxt').textContent=`${DE[NAMES[(i+7)%8]]} · ${DE[NAMES[i]]} ${Math.round(view.az)%360}° · ${DE[NAMES[(i+1)%8]]}`;
+}
+function draw(){
+  const w=cv.clientWidth, h=cv.clientHeight, dpr=devicePixelRatio||1;
+  cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr);
+  g.setTransform(dpr,0,0,dpr,0,0);
+  updateDir();
+  if(!pano) return;
+  const s=scale(), span=w/s, left=view.az*PPD-span/2;
+  // +1 px overlap hides the hairline where the 360° image wraps
+  for(let x=((-left%W)+W)%W-W; x<span; x+=W) g.drawImage(pano,0,offY(),W,VIEW*PPD,x*s,0,W*s+1,h);
+  g.font='600 13px system-ui,sans-serif'; g.textAlign='center'; g.lineJoin='round';
+  const used=[];
+  for(const p of peaks){
+    const x=((p.col-left)%W+W)%W*s;
+    const y=(p.row-offY())*s;
+    // skip labels off screen (vertically too, the view can look up and down) or too close to another
+    if(x>w||y<0||y>h||used.some(u=>Math.abs(u-x)<90)) continue;
+    used.push(x);
+    // label above the peak; near the top edge (under the top bar) below it, so it stays visible
+    const dir=y<100?1:-1, ly=y+dir*(dir>0?44:36);
+    g.strokeStyle='#10243A'; g.lineWidth=1;
+    g.beginPath(); g.moveTo(x,y); g.lineTo(x,y+dir*30); g.stroke();
+    const label=`${p.name} · ${fmt(Math.round(p.h))} m`;
+    // keep the text on screen for peaks near the left or right edge
+    const half=g.measureText(label).width/2+6, lx=Math.min(Math.max(x,half),w-half);
+    g.strokeStyle='rgba(255,255,255,.75)'; g.lineWidth=3; g.strokeText(label,lx,ly);
+    g.fillStyle='#10243A'; g.fillText(label,lx,ly);
+  }
+}
+
+let start=null, moved=false;
+cv.onpointerdown=e=>{start={x:e.clientX,y:e.clientY,az:view.az,el:view.el};moved=false;cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{
+  if(!start) return;
+  if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>3){ moved=true; $('info').hidden=true; }
+  // the image follows the finger: drag down to look up
+  view.az=((start.az-(e.clientX-start.x)/scale()/PPD)%360+360)%360;
+  view.el=clampEl(start.el+(e.clientY-start.y)/scale()/PPD); draw();
+};
+cv.onpointerup=e=>{
+  start=null;
+  if(moved||!hits) return;
+  const s=scale(), col=((Math.round(view.az*PPD+(e.offsetX-cv.clientWidth/2)/s))%W+W)%W, row=e.offsetY/s+offY();
+  const h=hits[col].find(q=>row>=q.top&&row<q.bottom);
+  $('info').hidden=false;
+  $('info').textContent=h?`${fmt(Math.round(h.h))} m · ${Math.round(h.slope)}° · Exposition ${DE[aspectName(h.aspect)]} · ${fmt(h.d/1000,1)} km entfernt · ${sourceNote(h.la,h.lo,h.z)}`:'Himmel';
+};
+const turn=dir=>{ view.az=((Math.round(view.az/45)+dir)*45+360)%360; draw(); };
+// after a new render: raise the view until the skyline around the viewing direction is on screen
+function fitView(){
+  let sky=-90;
+  for(let a=-25;a<=25;a++){
+    const seg=hits[((Math.round((view.az+a)*PPD))%W+W)%W], top=seg[seg.length-1];
+    if(top) sky=Math.max(sky,TOP-top.top/PPD);
+  }
+  view.el=clampEl(Math.max(-5,sky+6-VIEW/2));
+}
+const look=(daz,del)=>{ view.az=((view.az+daz)%360+360)%360; view.el=clampEl(view.el+del); $('info').hidden=true; draw(); };
+// wheel / trackpad: vertical scroll looks up and down, horizontal scroll turns
+cv.addEventListener('wheel',e=>{ e.preventDefault(); const k=1/scale()/PPD; look(e.deltaX*k,-e.deltaY*k); },{passive:false});
+addEventListener('keydown',e=>{
+  if(document.querySelector('dialog[open]')||/INPUT|SELECT/.test(document.activeElement?.tagName)) return;
+  const k={ArrowLeft:[-5,0],ArrowRight:[5,0],ArrowUp:[0,5],ArrowDown:[0,-5]}[e.key];
+  if(k){ e.preventDefault(); look(...k); }
+});
+$('left').onclick=()=>turn(-1);
+$('right').onclick=()=>turn(1);
+
+async function run(){
+  if(busy) return; busy=true;
+  $('info').hidden=true;
+  try{
+    const lat=+$('lat').value, lon=+$('lon').value;
+    setStatus('Lagebericht wird geladen…');
+    await loadBulletin(lat,lon);
+    const missing=await loadArea(lat,lon);
+    setStatus('Panorama wird berechnet…');
+    await new Promise(r=>setTimeout(r,30));
+    renderPanorama(lat,lon); fitView(); draw();
+    setStatus('Gipfelnamen werden geladen…');
+    await loadPeaks(lat,lon); draw();
+    // gaps are unknown terrain, not safe terrain: keep the warning visible
+    setStatus(missing?`${missing} Geländekacheln fehlen${navigator.onLine?'':' (offline)'}: dort gröbere Daten oder Lücken. Lücken sind nicht geprüftes Gelände.`:'');
+  }catch(e){ setStatus('Fehler: '+e.message); tiles.clear(); }
+  busy=false;
+}
+$('gps').onclick=()=>{
+  setStatus('Standort wird bestimmt…');
+  navigator.geolocation.getCurrentPosition(
+    p=>{$('lat').value=p.coords.latitude.toFixed(5);$('lon').value=p.coords.longitude.toFixed(5);run()},
+    e=>setStatus('Kein Standort: '+e.message));
+};
+const openSettings=()=>{ updateOfflineInfo(); $('settings').showModal(); $('settings').focus(); };
+$('settingsBtn').onclick=openSettings;
+$('about').onclick=()=>{ $('limits').open=true; openSettings(); };
+$('go').onclick=()=>{ $('settings').close(); run(); };
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+const rerender=()=>{ $('manualOpts').hidden=$('mode').value!=='manual'; if(hits){renderPanorama(+$('lat').value,+$('lon').value);draw()} };
+for(const el of [$('mode'),$('minEl'),...document.querySelectorAll('#aspects input')]) el.onchange=rerender;
+// ---- offline (PWA) ----
+const swReady='serviceWorker' in navigator
+  ? navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).catch(e=>{ console.warn('no service worker',e); return null; })
+  : Promise.resolve(null);
+const TILE_MB=.11; // average tile size
+function updateEstimate(){
+  const n=areaTiles(+$('lat').value,+$('lon').value,+$('radius').value).length;
+  $('saveEstimate').textContent=`ca. ${n} Kacheln, ~${fmt(n*TILE_MB)} MB`;
+}
+async function updateOfflineInfo(){
+  const areas=load('areas')||[], last=areas[areas.length-1];
+  let t=last?`${areas.length===1?'1 Gebiet':areas.length+' Gebiete'} gespeichert, zuletzt ${fmtTime(last.at)} (${fmt(last.r)} km um ${fmt(last.lat,4)}, ${fmt(last.lon,4)})`
+    :'Noch kein Gebiet gespeichert.';
+  const est=await navigator.storage?.estimate?.().catch(()=>null);
+  if(est?.usage) t+=` · belegt ${fmt(est.usage/1e6)} MB`;
+  $('offlineInfo').textContent=t;
+  updateEstimate();
+}
+async function saveArea(){
+  const reg=await swReady;
+  if(!reg?.active){ setStatus('Offline-Speicher nicht verfügbar (kein Service Worker).'); return; }
+  if(!navigator.onLine){ setStatus('Zum Speichern wird eine Verbindung gebraucht.'); return; }
+  const lat=+$('lat').value, lon=+$('lon').value, r=+$('radius').value;
+  const urls=areaTiles(lat,lon,r).map(k=>new URL(tileUrl(k),location.href).href);
+  $('settings').close();
+  navigator.storage?.persist?.();
+  setStatus('Lagebericht und Gipfelnamen werden gespeichert…');
+  // all three warning services and region outlines: the area can cross borders
+  await Promise.allSettled([...REGIONS.map(fetchBulletinFile),...REGIONS.map(regionFeatures),localPeaksCover(lat,lon,r*1000+MAXD)?null:fetchPeaks(lat,lon,r*1000+MAXD)]);
+  const result=await new Promise(done=>{
+    const on=e=>{
+      const d=e.data;
+      if(d?.type==='save-progress') setStatus(`Gebiet wird gespeichert ${d.done}/${d.total}`);
+      if(d?.type==='save-done'){ navigator.serviceWorker.removeEventListener('message',on); done(d); }
+    };
+    navigator.serviceWorker.addEventListener('message',on);
+    setStatus(`Gebiet wird gespeichert 0/${urls.length}`);
+    reg.active.postMessage({type:'save-tiles',urls});
+  });
+  save('areas',[...(load('areas')||[]),{lat,lon,r,at:Date.now(),tiles:result.done-result.failed,bytes:result.bytes}]);
+  setStatus(result.failed?`Gebiet gespeichert, aber ${result.failed} Kacheln fehlen. Bitte erneut speichern.`
+    :`Gebiet gespeichert: ${result.done} Kacheln, ${fmt(result.bytes/1e6,1)} MB.`);
+  if(!result.failed) setTimeout(()=>setStatus(''),5000);
+  updateOfflineInfo();
+}
+async function clearOffline(){
+  if(!confirm('Alle gespeicherten Gebiete, Lageberichte und Gipfelnamen löschen?')) return;
+  await Promise.all(['tiles-saved','tiles-runtime','data'].map(k=>caches.delete(k)));
+  for(const k of Object.keys(localStorage)) if(k==='areas'||k==='peaks'||k.startsWith('bulletins:')) localStorage.removeItem(k);
+  updateOfflineInfo();
+}
+$('saveArea').onclick=saveArea;
+$('clearOffline').onclick=clearOffline;
+$('radius').onchange=updateEstimate;
+addEventListener('offline',()=>setStatus('Offline – gespeicherte Daten werden verwendet.'));
+addEventListener('online',()=>{ if($('status').textContent.startsWith('Offline')) setStatus(''); });
+
+onresize=draw;
+draw();
+loadManifest().then(run);
+</script>
+</body>
+</html>

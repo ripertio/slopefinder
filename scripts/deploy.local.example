@@ -1,0 +1,3 @@
+# Copy to scripts/deploy.local (not in git) and fill in.
+HOST=user@server
+DIR=/path/to/slopefinder

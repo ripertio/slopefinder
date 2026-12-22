@@ -1,0 +1,29 @@
+# Slopefinder behind Traefik (Cloudflare certs), deployed by scripts/deploy.sh.
+# Copy .env.example to .env in the server folder.
+services:
+  slopefinder:
+    build:
+      context: .
+    image: local/slopefinder:1
+    container_name: slopefinder
+    user: 1000:1000
+    volumes:
+      # terrain tiles are data: updated without rebuilding the image
+      - ./tiles:/usr/share/nginx/html/tiles:ro
+      - /etc/localtime:/etc/localtime:ro
+    networks:
+      - traefik_network
+      - default
+    restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik_network
+      - traefik.http.routers.${TRAEFIK_NAME}.tls=true
+      - traefik.http.routers.${TRAEFIK_NAME}.tls.certresolver=cloudflare
+      - traefik.http.routers.${TRAEFIK_NAME}.entrypoints=websecure
+      - traefik.http.routers.${TRAEFIK_NAME}.rule=Host(`${SUBDOMAIN}.sillybytes.de`)
+      - traefik.http.services.${TRAEFIK_NAME}.loadbalancer.server.port=8080
+      #- traefik.http.routers.${TRAEFIK_NAME}.middlewares=ipallowlist@file #Allows only local IPs
+networks:
+  traefik_network:
+    external: true

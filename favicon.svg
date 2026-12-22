@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- after the winter-relief mockup: sky, back range, snowy front peak, slope-class patches -->
+  <defs><clipPath id="r"><rect width="64" height="64" rx="14"/></clipPath></defs>
+  <g clip-path="url(#r)">
+    <rect width="64" height="64" fill="#8FB4D6"/>
+    <path d="M-2 34 L12 22 L20 28 L46 6 L66 26 V66 H-2Z" fill="#B4C6DA"/>
+    <path d="M46 6 L60 20 L52 22 L47 14Z" fill="#F28C28"/>
+    <path d="M-2 62 L26 18 L48 52 L66 46 V66 H-2Z" fill="#F1F5F9"/>
+    <path d="M26 18 L48 52 L36 52 L30 36Z" fill="#E0342B"/>
+    <path d="M26 18 L30 36 L24 32Z" fill="#8E3BB5"/>
+    <path d="M26 18 L8 46 L17 46Z" fill="#F2D43D"/>
+  </g>
+</svg>

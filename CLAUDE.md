@@ -1,0 +1,65 @@
+# Lawinen-Panorama
+
+PeakFinder-style 360° panorama with avalanche-relevant slopes coloured, idea based on PeakFinder + Skitourenguru.
+Chosen approach: rendered panorama from a position (no live camera AR), later an offline-capable PWA.
+
+## State (22 Dec 2026)
+- `index.html`: single file, no build step. Run: `python3 -m http.server 8000 --bind 127.0.0.1`, open http://localhost:8000
+- Ray-cast panorama, slope classes 30/35/40/45°, peak names, tap for slope/aspect/elevation
+- View pans left/right and up/down (drag, wheel, arrow keys; image covers +60°..-60°, 70° tall on screen).
+  After render the view is raised so the nearby skyline is visible (fitView); labels near edges stay on screen.
+- UI German, winter-relief style after the mockup `Lawinen-Panorama · Winter-Relief.html` (mobile first, 390x844 frames):
+  bulletin sheet on start (again only when the bulletin changes), chip reopens it; ⚙ sheet holds view mode, manual filter,
+  lat/lon, limits and sources (not in the mockup, kept so no feature is lost). Default view: 47.49453, 10.44531, looking SW.
+- Bulletin popup and hotspot filter (all listed avalanche problems: aspect + elevation, slope >= 30°)
+- User confirmed terrain rendering in a normal browser. Restyle checked by Claude in headless Chrome with the live bulletin
+  (22 Dec 2026: Allgäuer Alpen Ost, level 2, Altschnee); not yet checked by the user.
+- Claude's file preview blocks the external requests ("Failed to fetch").
+- Local LiDAR tiles in `tiles/` (z11-14, bbox 10.15,47.32,10.50,47.53, 43 MB) + `tiles/manifest.json`; the app uses them where listed, AWS elsewhere.
+  z14 is used within 2 km. Tap info names the source resolution.
+  Rebuild: `.venv/bin/python scripts/build_tiles.py "data/raw/DTM Germany 20m v3b by Sonny.tif" "data/raw/DTM Austria 10m v2 by Sonny.tif" --bbox 10.15,47.32,10.50,47.53 --zooms 11-14 --out tiles` (~15 s; delete tiles/ first)
+  Then the peak list: `.venv/bin/python scripts/build_peaks.py` (Overpass, tile bbox + 25 km -> tiles/peaks.json, ~75 kB).
+  The app takes peak names from it when the 25 km view circle lies inside; elsewhere Overpass (overpass-api.de, then
+  the maps.mail.ru mirror, 20 s timeout each), then names stored from earlier answers. Public Overpass is often down (406/502).
+  Test: `.venv/bin/python scripts/test_build_tiles.py`. Sources are listed lowest priority first; edges are trimmed to avoid seams.
+  Upsampling uses cubic: bilinear made slope-class borders step along the 20 m source grid.
+  Georeferencing checked: DE and AT LiDAR agree within ~2 m in their overlap (GDAL default PixelIsPoint handling is right);
+  AWS tiles sit ~10-13 m off in Germany, so sharp summits differ.
+  Ray steps start at 8 m, every 3 m near the viewer: coarser steps turned close, sharp terrain into blocks.
+
+## Hosting
+- Docker image local/slopefinder:1 = nginx-unprivileged + index.html + deploy/*.conf; tiles bind-mounted from ./tiles (data, no rebuild).
+  nginx: no-cache for index/sw.js/manifests (PWA), tiles 1 day. Traefik labels in docker-compose.yml, settings in .env.
+- tiles/ and data/raw/ are not in git (generated / 3.1 GB): keep a backup of data/raw.
+- Deploy: `scripts/deploy.sh` after committing and pushing (refuses otherwise): server git pull, rsync tiles/,
+  docker compose up -d --build. Server and folder come from scripts/deploy.local (not in git, see deploy.local.example).
+- Server details (host, paths, keys, conventions): CLAUDE.local.md (not in git).
+
+## Data
+- Elevation now: AWS Terrain Tiles, terrarium encoding, https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png
+  Coarse, so slopes are smoothed. Its sources need attribution too: https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+- Bulletin: https://static.avalanche.report/eaws_bulletins/{day}/{day}-{DE-BY|AT-07|AT-08}.de.json (without .de = English)
+  File {day} covers the previous afternoon to the afternoon of {day}; check validTime.
+- Regions: https://regions.avalanches.org/micro-regions/{code}_micro-regions.geojson.json
+
+## Next tasks
+1. Replace elevation with Sonny's LiDAR DTM (https://sonny.4lima.de/). Done for Oberstdorf; files in data/raw/ (AT 10 m UTM33, DE 20 m UTM32).
+   Austria/Switzerland have 10 m, Germany is coarser there; for Bavaria consider the official 1 m DGM (CC BY 4.0).
+   Decided (21 Dec 2026): use Sonny's ~20 m data for Germany for now; Bavarian DGM1 (geodaten.bayern.de/opengeodata) later.
+   Tiles: zoom 11-14 for ~20x20 km around Oberstdorf (app renders only to 25 km, AWS beyond). German part at z14 is upsampled (no extra detail).
+   Pipeline: scripts/build_tiles.py (rasterio: clip sources, reproject per tile to EPSG:3857, terrarium PNG).
+   Tooling: project venv `.venv` (python3 -m venv .venv; .venv/bin/pip install -r requirements.txt). rasterio wheels bundle GDAL, no Homebrew GDAL.
+   Show attribution in the app: "Digital LiDAR-Terrain Models of Europe (Version 25). Collected and resampled by Sonny. CC BY 4.0"
+2. PWA: done 22 Dec 2026, tested end to end (live site, network blocked). manifest.webmanifest, icons, sw.js:
+   app shell network-first (4 s, then cache); tiles cache-first (tiles-saved for areas, tiles-runtime capped 1500);
+   region outlines network-first. Bulletins and peak names are NOT cached by the SW: the page keeps whole bulletin files
+   per service (localStorage 'bulletins:<code>', with fetchedAt) and peaks ('peaks'), so offline it shows 'Stand vor X h'.
+   Expired stored bulletin: shown with warning, never filters (all steep slopes). Missing tiles: coarser zoom or gap + warning;
+   unknown slope is never drawn as uncoloured terrain. ⚙ sheet: 'Gebiet speichern' 2/5/10 km (5 km ≈ 20 MB).
+   Bump VERSION in sw.js when the shell file list changes.
+3. Skitourenguru terrain hazard map (ATHM): private, non-commercial use; republication needs consent. No file obtained yet.
+
+## Safety rules for changes
+- Never present uncoloured terrain as safe. Without a valid bulletin, show all steep slopes.
+- The bulletin text can name dangers that are missing from the problem list (e.g. old snow), so keep the full text reachable.
+- Not covered: runout zones, local wind slabs, snowpack. Treeline is assumed as 1600 m (lower bound) / 1900 m (upper bound).

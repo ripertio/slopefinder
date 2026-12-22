@@ -1,0 +1,23 @@
+#!/bin/sh
+# Deploy to the server. The server folder is a git clone of this repo: it pulls the pushed main branch;
+# tiles are not in git and are copied from here. Then rebuild and restart.
+# (.env is created from .env.example on the first deploy and never overwritten.)
+# Target: HOST and DIR from scripts/deploy.local (not in git, see deploy.local.example).
+set -eu
+cd "$(dirname "$0")/.."
+[ -f scripts/deploy.local ] || { echo "Missing scripts/deploy.local: copy scripts/deploy.local.example and fill in." >&2; exit 1; }
+. scripts/deploy.local
+: "${HOST:?HOST not set in scripts/deploy.local}" "${DIR:?DIR not set in scripts/deploy.local}"
+
+# the server gets what is pushed, so make sure that is what is here
+if [ -n "$(git status --porcelain)" ]; then
+  echo "Uncommitted changes: commit and push first." >&2; git status --short >&2; exit 1
+fi
+git fetch -q origin
+if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+  echo "HEAD is not origin/main: push (or pull) first." >&2; exit 1
+fi
+
+ssh "$HOST" "cd $DIR && git pull -q --ff-only && git log -1 --format='server at %h %s'"
+rsync -a --delete tiles/ "$HOST:$DIR/tiles/"
+ssh "$HOST" "cd $DIR && { test -e .env || (umask 077 && cp .env.example .env); } && docker compose up -d --build && docker compose ps"
