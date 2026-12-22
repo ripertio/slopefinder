@@ -43,11 +43,15 @@ canvas:active{cursor:grabbing}
 .card{background:#fff;border-radius:14px;padding:12px;font-size:13px}
 .legend{display:flex;justify-content:space-between;gap:6px}
 .legend b{font-weight:400}
-.slopes-off{display:block;width:100%;border:0;text-align:center;font:inherit;font-size:13px;font-weight:600;color:#fff;background:var(--c40);cursor:pointer}
-.slopes-off[hidden],.legend[hidden]{display:none}
-.dir{background:var(--ink);color:#fff;border-radius:14px;padding:4px 4px 12px;text-align:center;font-size:13px}
-.dir .row{display:flex;justify-content:space-between;align-items:center;font-size:16px;font-weight:600}
-.dir button{background:none;border:0;color:#fff;font-size:16px;width:44px;height:44px}
+.legend[hidden]{display:none}
+/* compass: rose with the part of the horizon on screen in blue, turning with the view */
+/* one row at the bottom: legend, compass */
+.lrow{display:flex;gap:8px;align-items:stretch;justify-content:center}
+/* fixed text width, so the chip does not change size while turning ('NW 359°' is the longest) */
+#dirTxt{display:inline-block;width:4.6em;text-align:center;font-variant-numeric:tabular-nums}
+.lrow .legend{flex:1;min-width:0;padding:10px;font-size:12px;align-items:center}
+.compass{flex:none;display:flex;align-items:center;gap:5px;background:#fff;border-radius:14px;padding:4px 10px 4px 4px;font-size:13px;font-weight:700;color:var(--ink);white-space:nowrap}
+.compass svg{display:block}
 .fine{background:none;border:0;padding:0;font-size:11px;color:var(--ink);opacity:.8;text-decoration:underline;text-underline-offset:2px}
 
 /* sheets (bulletin, settings) */
@@ -106,12 +110,11 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
 
 <div class="bottom">
   <div id="info" class="card" hidden></div>
-  <button id="slopesOff" class="card slopes-off" hidden>Hangneigung ausgeblendet – Gelände nicht bewertet · <u>Einblenden</u></button>
+  <div class="lrow">
   <div id="legend" class="card legend">
     <span><b style="color:var(--c30)">■</b> 30–35°</span><span><b style="color:var(--c35)">■</b> 35–40°</span><span><b style="color:var(--c40)">■</b> 40–45°</span><span><b style="color:var(--c45)">■</b> &gt;45°</span>
   </div>
-  <div class="dir">
-    <div class="row"><button id="left" aria-label="Nach links drehen">◀</button><span id="dirTxt">–</span><button id="right" aria-label="Nach rechts drehen">▶</button></div>
+  <div id="compass" class="compass" role="img" aria-label="Blickrichtung"><svg id="compassSvg" width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"></svg><span id="dirTxt">–</span></div>
   </div>
   <button id="about" class="fine">Prototyp · Hänge können steiler sein als dargestellt · Grenzen &amp; Quellen</button>
 </div>
@@ -678,8 +681,19 @@ const cv=$('c'), g=cv.getContext('2d');
 const scale=()=>cv.clientHeight/(VIEW*PPD);
 const offY=()=>(TOP-view.el-VIEW/2)*PPD; // first panorama row on screen
 function updateDir(){
-  const i=Math.round(view.az/45)%8;
-  $('dirTxt').textContent=`${DE[NAMES[(i+7)%8]]} · ${DE[NAMES[i]]} ${Math.round(view.az)%360}° · ${DE[NAMES[(i+1)%8]]}`;
+  const az=((view.az%360)+360)%360, i=Math.round(az/45)%8;
+  $('dirTxt').textContent=`${DE[NAMES[i]]} ${Math.round(az)%360}°`;
+  $('compass').setAttribute('aria-label',`Blickrichtung ${DE[NAMES[i]]}, ${Math.round(az)%360} Grad`);
+  // blue wedge = horizontal field of view on screen, under the rose outline (N up, like the aspect rose)
+  const fov=Math.min(359,cv.clientWidth/scale()/PPD), c=32, R=30, r1=17, r2=29;
+  const p=(a,r)=>`${(c+r*Math.sin(a*Math.PI/180)).toFixed(1)},${(c-r*Math.cos(a*Math.PI/180)).toFixed(1)}`;
+  const wedge=`M${c},${c} L${p(az-fov/2,R)} A${R},${R} 0 ${fov>180?1:0} 1 ${p(az+fov/2,R)} Z`;
+  const petals=NAMES.map((n,k)=>`<polygon points="${c},${c} ${p(k*45-22.5,r1)} ${p(k*45,r2)} ${p(k*45+22.5,r1)}" fill="none" stroke="#10243A" stroke-width="1.3"/>`).join('');
+  $('compassSvg').innerHTML=`<circle cx="${c}" cy="${c}" r="${R+1}" fill="#EEF2F7"/>`
+    +`<path d="${wedge}" fill="${SYM_BLUE}"/>${petals}`
+    +`<line x1="${c}" y1="${c}" x2="${p(az,R).replace(',','" y2="')}" stroke="#10243A" stroke-width="2" stroke-linecap="round"/>`
+    +`<text x="${c}" y="15" font-size="10" font-weight="700" text-anchor="middle" fill="#10243A">N</text>`
+    +`<text x="${c}" y="56" font-size="10" font-weight="700" text-anchor="middle" fill="#10243A">S</text>`;
 }
 function draw(){
   const w=cv.clientWidth, h=cv.clientHeight, dpr=devicePixelRatio||1;
@@ -782,8 +796,7 @@ addEventListener('keydown',e=>{
   const k={ArrowLeft:[-5,0],ArrowRight:[5,0],ArrowUp:[0,5],ArrowDown:[0,-5]}[e.key];
   if(k){ e.preventDefault(); look(...k); }
 });
-$('left').onclick=()=>turn(-1);
-$('right').onclick=()=>turn(1);
+
 
 async function run(){
   if(busy) return; busy=true;
@@ -822,16 +835,15 @@ for(const d of document.querySelectorAll('dialog.sheet')) d.addEventListener('cl
 });
 const rerender=()=>{ $('manualOpts').hidden=$('mode').value!=='manual'; if(hits){renderPanorama(+$('lat').value,+$('lon').value);draw()} };
 for(const el of [$('mode'),$('minEl'),...document.querySelectorAll('#aspects input')]) el.onchange=rerender;
-// slope colours can be hidden to read the relief, but then the screen says that the terrain is not rated
+// slope colours can be hidden to read the relief
 function setSlopes(on){
   $('slopes').checked=on; save('slopes',on);
-  $('legend').hidden=!on; $('slopesOff').hidden=on;
+  $('legend').hidden=!on; // no colours, no legend
   draw();
 }
 $('slopes').onchange=()=>setSlopes($('slopes').checked);
 $('bullOnStart').checked=load('bullOnStart')===true;
 $('bullOnStart').onchange=()=>save('bullOnStart',$('bullOnStart').checked);
-$('slopesOff').onclick=()=>setSlopes(true);
 setSlopes(load('slopes')!==false);
 $('contours').checked=load('contours')!==false;
 $('contours').onchange=()=>{ save('contours',$('contours').checked); draw(); };

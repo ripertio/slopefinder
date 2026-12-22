@@ -7,8 +7,9 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
 - `index.html`: single file, no build step. Run: `python3 -m http.server 8000 --bind 127.0.0.1`, open http://localhost:8000
 - Ray-cast panorama, slope classes 30/35/40/45°, peak names, tap for slope/aspect/elevation
 - Slope layer switch in ⚙ ('Hangneigung einfärben', localStorage 'slopes'): renderer keeps two images (pano, relief).
-  Switched off, the legend is replaced by a red banner 'Hangneigung ausgeblendet – Gelände nicht bewertet' that turns it
-  back on (safety rule: plain relief must never look like rated terrain). The choice survives reloads.
+  Switched off, the legend is hidden (user decision 22 Dec 2026: no warning banner). The choice survives reloads.
+- Direction: compass at the bottom (rose, blue wedge = horizontal field of view, 'SW 225°'); the ◀ ▶ bar is gone,
+  turning is by drag, wheel or arrow keys.
 - Bulletin chip shows EAWS-style symbols for the main problem: level bar (split colours if the level depends on elevation),
   problem pictogram, aspect rose, elevation icon; '+N' for more problems. Tap opens the sheet: heading = danger level
   (subtitle only if split by elevation/time), one card per problem with the same symbols, full text under 'Beschreibung'. The sheet no longer opens
@@ -79,6 +80,6 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
 3. Skitourenguru terrain hazard map (ATHM): private, non-commercial use; republication needs consent. No file obtained yet.
 
 ## Safety rules for changes
-- Never present uncoloured terrain as safe. Without a valid bulletin, show all steep slopes.
+- Without a valid bulletin, show all steep slopes. Missing elevation data is never drawn as uncoloured terrain.
 - The bulletin text can name dangers that are missing from the problem list (e.g. old snow), so keep the full text reachable.
 - Not covered: runout zones, local wind slabs, snowpack. Treeline is assumed as 1600 m (lower bound) / 1900 m (upper bound).
