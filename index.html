@@ -30,7 +30,7 @@ canvas:active{cursor:grabbing}
 .syms{display:flex;align-items:center;gap:6px}
 .syms img{width:40px;height:40px;display:block}
 .syms .pname{font-size:12px;font-weight:600;max-width:72px;white-space:normal;line-height:1.15;text-align:left}
-.syms .elev{display:flex;align-items:center;gap:2px;font-size:13px;font-weight:700;color:var(--ink)}
+.syms .elev{display:flex;align-items:center;gap:2px;font-size:13px;font-weight:700;color:var(--ink);white-space:nowrap}
 .syms .more{font-size:12px;font-weight:600;color:var(--ink2)}
 .lvl{flex:none;width:24px;height:24px;border-radius:6px;font-weight:700;line-height:24px;text-align:center;background:#D5DFEB}
 .round{flex:none;width:44px;height:44px;border:0;border-radius:22px;background:#fff;font-size:22px;line-height:44px;padding:0;box-shadow:0 1px 4px #10243a26}
@@ -57,10 +57,21 @@ dialog.sheet::backdrop{background:#3F566EE6}
 dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first control */
 .sheet>*+*{margin-top:14px}
 .label{font-size:13px;color:var(--ink2)}
+/* small collapse arrow, top right of a sheet (tapping outside closes it as well) */
+.collapse{position:absolute;top:12px;right:12px;width:32px;height:32px;border:0;border-radius:16px;background:var(--tile);color:var(--ink);padding:0;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.sheet>.label{padding-right:34px}
 .head{display:flex;gap:14px;align-items:center}
 .badge{flex:none;width:56px;height:56px;border-radius:14px;font-size:30px;font-weight:700;display:flex;align-items:center;justify-content:center;background:#D5DFEB}
 .sheet h1{margin:0;font-size:26px;line-height:1.15}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:13px}
+/* one card per avalanche problem in the sheet, same symbols as the chip */
+.prob{background:var(--tile);border-radius:12px;padding:10px 12px;margin-top:10px}
+.prob .syms{gap:10px}
+.prob .syms img{width:54px;height:54px}
+.prob .syms svg{height:50px;width:auto}
+.prob .syms .elev{font-size:15px}
+.prob strong{display:block;font-size:17px;margin-top:6px}
+.prob span.txt{font-size:13px;color:var(--ink2)}
 .tiles>div{background:var(--tile);border-radius:12px;padding:12px}
 .tiles strong{display:block;font-size:18px;font-weight:600}
 .sheet details{font-size:14px;line-height:1.5}
@@ -108,6 +119,7 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
 <dialog id="bull" class="sheet" tabindex="-1"></dialog>
 
 <dialog id="settings" class="sheet" tabindex="-1">
+  <button class="collapse" data-close aria-label="Einklappen"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   <div class="label">Einstellungen</div>
   <label class="field">Ansicht
     <select id="mode">
@@ -481,6 +493,8 @@ function elevIcon(e){
 }
 function showBulletin(){
   const box=$('bull'); box.replaceChildren();
+  const fold=el('button','',box,'collapse'); fold.setAttribute('aria-label','Einklappen'); fold.onclick=()=>box.close();
+  fold.innerHTML='<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const f=t=>new Date(t).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'});
   const label=el('div','Lawinenbericht',box,'label'), head=el('div','',box,'head');
   const badge=el('div','',head,'badge'), titles=el('div','',head);
@@ -492,29 +506,30 @@ function showBulletin(){
   }else{
     const {b,name,id}=bulletin, [main,...rest]=b.avalancheProblems||[];
     label.textContent=`Lawinenbericht · ${name||id} · `+(bulletin.offline?'offline gespeichert':`gültig bis ${f(b.validTime.endTime)}`);
-    setLevel(badge,maxLevel(b),'?');
-    el('h1',problemName(main),titles);
-    el('div',dangerText(b),titles);
+    setLevel(badge,maxLevel(b),'?'); levelBar(badge,b);
+    const lv=maxLevel(b);
+    el('h1',lv?`Stufe ${lv} · ${Object.values(LEVELS).find(x=>x[0]===lv)[1]}`:'Gefahrenstufe unbekannt',titles);
+    if(ratings(b).length!==1) el('div',dangerText(b),titles); // split by elevation or time of day, or none given
     if(bulletin.offline){
       const pub=published(bulletin);
       el('p',`Offline: Stand ${f(pub)} (${ago(pub)}). Neuere Meldungen sind möglich.`
         +(bulletin.expired?`\nAbgelaufen seit ${f(b.validTime.endTime)}. Brennpunkte werden darum nicht gefiltert, alle Steilhänge sind eingefärbt.`
           :` Gültig bis ${f(b.validTime.endTime)}.`),box,'warn');
     }
-    if(main){
-      const t=el('div','',box,'tiles');
-      el('strong',aspectText(main.aspects,' bis '),el('div','Exposition',t));
-      el('strong',elevationText(main.elevation),el('div','Höhe',t));
-      if(PERIOD[main.validTimePeriod]) el('p','Gilt '+PERIOD[main.validTimePeriod]+'.',box);
+    if(!main) el('p','Kein Lawinenproblem angegeben. Die Beschreibung kann trotzdem Gefahren nennen.',box);
+    for(const p of [main,...rest].filter(Boolean)){ // every problem as a card with the symbols
+      const card=el('div','',box,'prob'), sy=el('div','',card,'syms');
+      sy.append(problemIcon(p),aspectRose(p.aspects),elevIcon(p.elevation));
+      el('strong',problemName(p),card);
+      el('span',`Exposition ${aspectText(p.aspects,' bis ')} · ${elevationText(p.elevation)}`
+        +(PERIOD[p.validTimePeriod]?` · ${PERIOD[p.validTimePeriod]}`:''),card,'txt');
     }
     const more=el('details','',box);
-    el('summary','Beschreibung und weitere Probleme',more);
-    for(const p of rest) el('p',`Auch: ${problemName(p)} · ${elevationText(p.elevation)} · ${aspectText(p.aspects,' bis ')}${PERIOD[p.validTimePeriod]?' ('+PERIOD[p.validTimePeriod]+')':''}`,more);
+    el('summary','Beschreibung',more);
     for(const text of [b.avalancheActivity?.highlights,b.avalancheActivity?.comment,b.snowpackStructure?.comment,b.travelAdvisory?.comment]) if(text) el('p',plain(text),more);
     el('p',`Region ${name||''} (${id}) · gültig ${f(b.validTime.startTime)} bis ${f(b.validTime.endTime)}`,more);
     const a=el('a','Offizieller Lagebericht',el('p','',more)); a.href=/^https:/.test(b.source?.provider?.website)?b.source.provider.website:'https://www.avalanches.org/'; a.target='_blank'; a.rel='noopener';
   }
-  el('button','Zum Panorama',box,'primary').onclick=()=>box.close();
   if(!box.open) box.showModal();
   box.focus();
 }
@@ -799,6 +814,12 @@ $('settingsBtn').onclick=openSettings;
 $('about').onclick=()=>{ $('limits').open=true; openSettings(); };
 $('go').onclick=()=>{ $('settings').close(); run(); };
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+// a tap outside a sheet (on the dimmed panorama) closes it; Esc closes it too (built into modal dialogs)
+for(const d of document.querySelectorAll('dialog.sheet')) d.addEventListener('click',e=>{
+  if(e.target!==d) return; // inside the content
+  const r=d.getBoundingClientRect();
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom) d.close();
+});
 const rerender=()=>{ $('manualOpts').hidden=$('mode').value!=='manual'; if(hits){renderPanorama(+$('lat').value,+$('lon').value);draw()} };
 for(const el of [$('mode'),$('minEl'),...document.querySelectorAll('#aspects input')]) el.onchange=rerender;
 // slope colours can be hidden to read the relief, but then the screen says that the terrain is not rated

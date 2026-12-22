@@ -10,7 +10,8 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
   Switched off, the legend is replaced by a red banner 'Hangneigung ausgeblendet – Gelände nicht bewertet' that turns it
   back on (safety rule: plain relief must never look like rated terrain). The choice survives reloads.
 - Bulletin chip shows EAWS-style symbols for the main problem: level bar (split colours if the level depends on elevation),
-  problem pictogram, aspect rose, elevation icon; '+N' for more problems. Tap opens the sheet. The sheet no longer opens
+  problem pictogram, aspect rose, elevation icon; '+N' for more problems. Tap opens the sheet: heading = danger level
+  (subtitle only if split by elevation/time), one card per problem with the same symbols, full text under 'Beschreibung'. The sheet no longer opens
   on start unless ⚙ 'Lagebericht beim Start öffnen' (localStorage 'bullOnStart'). No/expired bulletin: text + '!' as before.
   Problem pictograms: EAWS colour SVGs (avalanches.org/downloads, user downloaded; no licence text found, credited in
   Grenzen & Quellen) in icons/problems/<problemType>.svg. 7 of 8 types; favourable_situation has none (name shown).
