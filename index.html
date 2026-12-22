@@ -48,6 +48,8 @@ canvas:active{cursor:grabbing}
 .legend[hidden]{display:none}
 /* compass: rose with the part of the horizon on screen in blue, turning with the view */
 /* one row at the bottom: legend, compass */
+#info.go{cursor:pointer}
+.gohint{display:block;margin-top:4px;font-weight:700;color:var(--ink)}
 .lrow{display:flex;gap:8px;align-items:stretch;justify-content:center}
 /* fixed text width, so the chip does not change size while turning ('NW 359°' is the longest) */
 #dirTxt{display:inline-block;width:4.6em;text-align:center;font-variant-numeric:tabular-nums}
@@ -787,6 +789,16 @@ cv.onpointerup=e=>{
   const h=hits[col].find(q=>row>=q.top&&row<q.bottom);
   $('info').hidden=false;
   $('info').textContent=h?`${fmt(Math.round(h.h))} m · ${Math.round(h.slope)}° · Exposition ${DE[aspectName(h.aspect)]} · ${fmt(h.d/1000,1)} km entfernt · ${sourceNote(h.la,h.lo,h.z)}`:'Himmel';
+  infoAt=h?[h.la,h.lo]:null;
+  $('info').classList.toggle('go',!!h);
+  if(h) el('span','Hierhin stellen ›',$('info'),'gohint');
+};
+// tap on the info card: move the viewpoint to the tapped spot, keep the view direction
+let infoAt=null;
+$('info').onclick=()=>{
+  if(!infoAt||busy) return;
+  $('lat').value=infoAt[0].toFixed(5); $('lon').value=infoAt[1].toFixed(5);
+  infoAt=null; $('info').hidden=true; run();
 };
 const turn=dir=>{ view.az=((Math.round(view.az/45)+dir)*45+360)%360; draw(); };
 // after a new render: raise the view until the skyline around the viewing direction is on screen

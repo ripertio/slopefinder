@@ -12,6 +12,7 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
   '⚙ sheet' in these notes), locate.svg (crosshair), collapse.svg, and templates the app fills in by id:
   aspect-rose.svg (petal ids N..NW), elevation.svg (#band, #line1/#line2), compass.svg (#view wedge, #needle).
   No 'Panorama berechnen' button: closing the settings sheet recalculates if lat/lon changed.
+- Tap info card ('Hierhin stellen ›'): moves the viewpoint to the tapped spot (lat/lon fields) and recalculates, same direction.
 - Direction: compass at the bottom (rose, blue wedge = horizontal field of view, 'SW 225°'); the ◀ ▶ bar is gone,
   turning is by drag, wheel or arrow keys.
 - Bulletin chip shows EAWS-style symbols for the main problem: level bar (split colours if the level depends on elevation),
