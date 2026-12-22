@@ -22,6 +22,19 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
   Problem pictograms: EAWS colour SVGs (avalanches.org/downloads, user downloaded; no licence text found, credited in
   Grenzen & Quellen) in icons/problems/<problemType>.svg. 7 of 8 types; favourable_situation has none (name shown).
   The two optional-set files (cornices, no_distinct) got viewBox="0 0 600 600" added, else they crop at 40 px.
+- Layer 'Günstig / ungünstig' (checkbox #rating in ⚙ next to 'Hangneigung einfärben', localStorage 'rating'; user wanted
+  it as a layer, 22 Dec 2026; the two colour layers exclude each other, both off = relief; the rating image 'rated' is only
+  computed while the layer is on. Functions rate/levelAt/coreMembership/maxSlope): own
+  implementation of published Skitourenguru wiki rules (a0004 GRM, a0023 Kernzone, a0055), area-wide, not for routes.
+  Level at the point = bulletin level for that elevation (max over day periods), lowered by 1 outside the Kernzone;
+  Kernzone = union of problem aspects/elevations, elevation edges logistic (tau 100 m), never below 1400 m, gliding snow
+  only if alone, with per-problem levels only the highest. Steepest slope in a square window: 20 m (levels 1-2),
+  70 m (3), 100 m (4-5); computed per tile and radius, cached in tiles as '<key>:m<r>'. Munter limits: 50° - 5° x level;
+  ungünstig >= limit, grenzwertig within 5° below, günstig below, nothing where the window stays < 30°.
+  Without a valid bulletin this layer shows all steep slopes (slope classes). Render ~3 s instead of ~2.7 s.
+  Limits: one bulletin region (the viewer's) for the whole panorama; no intermediate levels (a0026); no forest; point
+  aspect instead of the slope's aspect share; no spontaneous avalanches; far away coarse tiles smooth the slope.
+  Rocky summit areas come out ungünstig because the steepest spot within 20 m is often > 45°.
 - Contour lines (Höhenlinien): 100 m (fade out 6-12 km), 500 m darker; separate layer over the panorama,
   toggle in ⚙ (localStorage 'contours').
   Height labels on the lines (labelContours): 500 m everywhere, 100 m within 6 km, only on flat-ish runs, no overlaps, per height 1 on a phone (leftmost), up to 3 on wide screens. Drawn only where the visible surface crosses a level, never across hidden gaps.
@@ -83,6 +96,7 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
    unknown slope is never drawn as uncoloured terrain. ⚙ sheet: 'Gebiet speichern' 2/5/10 km (2/5/10 km ≈ 27/40/73 MB).
    Bump VERSION in sw.js when the shell file list changes.
 3. Skitourenguru terrain hazard map (ATHM): private, non-commercial use; republication needs consent. No file obtained yet.
+   Not needed for the 'Günstig / ungünstig' layer (22 Dec 2026), which uses only the published rules and our own DTM.
 
 ## Safety rules for changes
 - Without a valid bulletin, show all steep slopes. Missing elevation data is never drawn as uncoloured terrain.

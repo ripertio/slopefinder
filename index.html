@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#8FB4D6">
 <meta name="apple-mobile-web-app-title" content="Slopefinder">
 <style>
-:root{--ink:#10243A;--ink2:#4A5A6C;--tile:#EEF2F7;--c30:#F2D43D;--c35:#F28C28;--c40:#E0342B;--c45:#8E3BB5}
+:root{--ink:#10243A;--ink2:#4A5A6C;--tile:#EEF2F7;--c30:#F2D43D;--c35:#F28C28;--c40:#E0342B;--c45:#8E3BB5;--good:#4DAA57}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden}
 body{font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:linear-gradient(#7FA7CE,#8FB4D6 40%,#B4C6DA 70%)}
@@ -45,7 +45,7 @@ canvas:active{cursor:grabbing}
 .card{background:#fff;border-radius:14px;padding:12px;font-size:13px}
 .legend{display:flex;justify-content:space-between;gap:6px}
 .legend b{font-weight:400}
-.legend[hidden]{display:none}
+.legend[hidden],.legend [hidden]{display:none}
 /* compass: rose with the part of the horizon on screen in blue, turning with the view */
 /* one row at the bottom: legend, compass */
 #info.go{cursor:pointer}
@@ -116,7 +116,8 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
   <div id="info" class="card" hidden></div>
   <div class="lrow">
   <div id="legend" class="card legend">
-    <span><b style="color:var(--c30)">■</b> 30–35°</span><span><b style="color:var(--c35)">■</b> 35–40°</span><span><b style="color:var(--c40)">■</b> 40–45°</span><span><b style="color:var(--c45)">■</b> &gt;45°</span>
+    <span class="lg-slope"><b style="color:var(--c30)">■</b> 30–35°</span><span class="lg-slope"><b style="color:var(--c35)">■</b> 35–40°</span><span class="lg-slope"><b style="color:var(--c40)">■</b> 40–45°</span><span class="lg-slope"><b style="color:var(--c45)">■</b> &gt;45°</span>
+    <span class="lg-rating" hidden><b style="color:var(--good)">■</b> günstig</span><span class="lg-rating" hidden><b style="color:var(--c35)">■</b> grenzwertig</span><span class="lg-rating" hidden><b style="color:var(--c40)">■</b> ungünstig</span>
   </div>
   <div id="compass" class="compass" role="img" aria-label="Blickrichtung"><span id="compassSvg"></span><span id="dirTxt">–</span></div>
   </div>
@@ -136,6 +137,7 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
     </select>
   </label>
   <label class="check"><input id="slopes" type="checkbox" checked> Hangneigung einfärben</label>
+  <label class="check"><input id="rating" type="checkbox"> Günstig / ungünstig (Lagebericht + Neigung)</label>
   <label class="check"><input id="bullOnStart" type="checkbox"> Lagebericht beim Start öffnen</label>
   <label class="check"><input id="contours" type="checkbox" checked> Höhenlinien (alle 100 m, kräftiger alle 500 m)</label>
   <div id="manualOpts" hidden>
@@ -165,6 +167,10 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
     <p>Höhendaten: Allgäu, Vorarlberg und Arlberg 10–20 m LiDAR, sonst gröber. Hänge können steiler sein als dargestellt.</p>
     <p>Nicht berücksichtigt: Auslaufzonen, lokale Triebschneeansammlungen, Schneedeckenaufbau.</p>
     <p>Waldgrenze angenommen mit 1600 m (Untergrenze) bzw. 1900 m (Obergrenze).</p>
+    <p>Günstig / ungünstig: eigene Umsetzung der im <a href="https://wiki.skitourenguru.com/de/articles/a0004.html" target="_blank" rel="noopener">Skitourenguru-Wiki</a>
+      beschriebenen Regeln (Grafische Reduktionsmethode mit Munter-Grenzen, Kernzone mit Ein-Stufen-Regel), flächig, nicht für Routen.
+      Steilste Stelle im Umkreis von 20 m (Stufe 1–2), 70 m (3) bzw. 100 m (4). Ein Lagebericht für das ganze Panorama,
+      ohne Zwischenstufen, Wald und spontane Lawinen. Ersetzt nicht die Beurteilung im Gelände.</p>
     <p>Gelände: Digital LiDAR-Terrain Models of Europe (Version 25). Collected and resampled by Sonny. CC BY 4.0.
       Außerhalb: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Mapzen Terrain Tiles und ihre Quellen</a>.
       Lagebericht: <a href="https://www.avalanches.org/" target="_blank" rel="noopener">EAWS-Lawinenwarndienste</a>.
@@ -184,7 +190,7 @@ const DE={N:'N',NE:'NO',E:'O',SE:'SO',S:'S',SW:'SW',W:'W',NW:'NW'};
 const PPD=8, TOP=60, BOTTOM=-60, VIEW=70, W=360*PPD, H=(TOP-BOTTOM)*PPD, MAXD=25000, R=6371000;
 const $=id=>document.getElementById(id);
 const tiles=new Map();
-let pano, relief, contours, contourPts=new Map(), hits, peaks=[], view={az:225,el:-5}, busy=false; // default: south-west, centre 5° below the horizon
+let pano, relief, rated, contours, contourPts=new Map(), hits, peaks=[], view={az:225,el:-5}, busy=false; // default: south-west, centre 5° below the horizon
 const clampEl=el=>Math.max(BOTTOM+VIEW/2,Math.min(TOP-VIEW/2,el));
 const fmt=(v,d=0)=>v.toLocaleString('de-DE',{maximumFractionDigits:d,minimumFractionDigits:d});
 
@@ -570,16 +576,82 @@ async function loadBulletin(lat,lon){
     }
   }catch(e){ bulletinNote='Der Lagebericht konnte nicht geladen werden: '+e.message; }
   updateChip();
+  updateLegend();
   // sheet on start only if chosen in ⚙ (then again only when the bulletin shown changes); otherwise the chip opens it
   const key=bulletin?bulletin.id+bulletin.b.validTime.startTime+(bulletin.offline?'offline':''):bulletinNote;
   if(key!==shownKey){ shownKey=key; if($('bullOnStart').checked) showBulletin(); }
 }
 $('chip').onclick=showBulletin;
 
+// ---- günstig / ungünstig, area-wide (after Skitourenguru wiki a0004, a0023, a0055; not for routes) ----
+// 1. Danger level at the point: the bulletin's level for this elevation, one lower outside the Kernzone
+//    (critical aspects and elevations of the bulletin). Elevation bounds fade in over about ±200 m
+//    (logistic, tau 100 m); no Kernzone below 1400 m. Gliding snow counts only if it is the only problem.
+// 2. Steepest slope in the area that matters at that level (GRM): 20 m around the point at levels 1-2,
+//    the whole slope (70 m) at 3, slope and runout (100 m) at 4-5.
+// 3. Munter limits, 5° per level: level 1 <45°, 2 <40°, 3 <35°, 4 <30°, i.e. limit = 50° - 5° x level.
+//    ungünstig at or above the limit, grenzwertig within 5° below it, günstig below; nothing under 30°.
+const RATING_RGB=[null,[77,170,87],[242,140,40],[224,52,43]], RATING_NAME=['unter 30°','günstig','grenzwertig','ungünstig'];
+const TAU=100, MIN_CRIT=1400, sig=x=>1/(1+Math.exp(-x));
+function levelAt(b,h){ // rating that applies at this elevation; several periods of the day: the highest
+  const r=ratings(b); if(!r.length) return 0;
+  const fit=r.filter(x=>{ const lo=bound(x.elevation?.lowerBound,'lower'), hi=bound(x.elevation?.upperBound,'upper'); return (lo===null||h>=lo)&&(hi===null||h<hi); });
+  return Math.max(...(fit.length?fit:r).map(x=>LEVELS[x.mainValue][0]));
+}
+function coreProblems(b){
+  let ps=(b.avalancheProblems||[]).filter(p=>!['no_distinct_avalanche_problem','favourable_situation'].includes(p.problemType));
+  const noGlide=ps.filter(p=>p.problemType!=='gliding_snow'); if(noGlide.length) ps=noGlide;
+  const lv=p=>LEVELS[p.dangerRatingValue]?.[0]; // with a level per problem, only the highest ones count
+  if(ps.length&&ps.every(lv)){ const m=Math.max(...ps.map(lv)); ps=ps.filter(p=>lv(p)===m); }
+  return ps;
+}
+// 0 = outside, 1 = inside the Kernzone; no problem named: everything above 1400 m counts as inside
+function coreMembership(ps,h,aspect){
+  if(!ps.length) return sig((h-MIN_CRIT)/TAU);
+  let m=0;
+  for(const p of ps){
+    if(p.aspects?.length&&!p.aspects.includes(aspect)) continue;
+    const lo=Math.max(bound(p.elevation?.lowerBound,'lower')??-Infinity,MIN_CRIT), hi=bound(p.elevation?.upperBound,'upper');
+    m=Math.max(m,sig((h-lo)/TAU)*(hi===null?1:sig((hi-h)/TAU)));
+  }
+  return m;
+}
+const SEARCH_R={1:20,2:20,3:70,4:100,5:100};
+function rate(la,lo,z,h,aspect){
+  const b=bulletin.b, level=levelAt(b,h);
+  if(!level) return null; // no level given: colour() shows all steep slopes
+  const m=coreMembership(coreProblems(b),h,aspectName(aspect)), L=Math.max(1,level-(1-m));
+  const r=SEARCH_R[Math.ceil(L-1e-9)], msa=maxSlope(la,lo,z,r), limit=50-5*L;
+  const cls=msa<30?0:msa>=limit?3:msa>=limit-5?2:1;
+  return {cls,L,m,r,msa,limit};
+}
+// steepest slope within r metres, per tile and radius (square window, a little larger than the circle)
+const tileLat=(z,y)=>Math.atan(Math.sinh(Math.PI*(1-2*y/2**z)))*180/Math.PI;
+function maxSlope(la,lo,z,r){
+  const [tx,ty]=tileXY(la,lo,z), X=Math.floor(tx), Y=Math.floor(ty), key=`${z}/${X}/${Y}:m${r}`;
+  let g=tiles.get(key); if(!g){ g=maxSlopeTile(z,X,Y,r); tiles.set(key,g); }
+  return g[Math.min(255,Math.floor((ty-Y)*256))*256+Math.min(255,Math.floor((tx-X)*256))];
+}
+function maxSlopeTile(z,X,Y,r){
+  const mpp=40075016*Math.cos(tileLat(z,Y+.5)*Math.PI/180)/(256*2**z), P=Math.round(r/mpp), N=256+2*P; // radius in pixels; 0 = the pixel's own slope (coarse tiles far away)
+  const nb=[]; for(let j=-1;j<=1;j++) for(let i=-1;i<=1;i++) nb.push(tiles.get(`${z}/${X+i}/${Y+j}:d`));
+  const hAt=(gx,gy)=>{ const d=nb[((gy>>8)-Y+1)*3+(gx>>8)-X+1]; return d?d[(gy&255)*256+(gx&255)]:NaN; };
+  const s=new Float32Array(N*N), x0=X*256-P, y0=Y*256-P;
+  for(let j=0;j<N;j++) for(let i=0;i<N;i++){
+    const gx=x0+i, gy=y0+j;
+    const dx=(hAt(gx+1,gy)-hAt(gx-1,gy))/(2*mpp), dy=(hAt(gx,gy+1)-hAt(gx,gy-1))/(2*mpp);
+    const v=Math.atan(Math.hypot(dx,dy))*57.29578; s[j*N+i]=v===v?v:0; // missing neighbour tile: ignored
+  }
+  const w=2*P+1, tmp=new Float32Array(N*256), out=new Float32Array(65536);
+  for(let j=0;j<N;j++) for(let i=0;i<256;i++){ let mx=0; const o=j*N+i; for(let k=0;k<w;k++){ const v=s[o+k]; if(v>mx) mx=v; } tmp[j*256+i]=mx; }
+  for(let j=0;j<256;j++) for(let i=0;i<256;i++){ let mx=0; for(let k=0;k<w;k++){ const v=tmp[(j+k)*256+i]; if(v>mx) mx=v; } out[j*256+i]=mx; }
+  return out;
+}
+
 // ---- panorama ----
 const SNOW=[241,245,249], SHADOW=[124,148,178], HAZE=[180,198,218];
 const mix=(a,b,t)=>a.map((v,i)=>v*(1-t)+b[i]*t);
-function colour(t,h,d){
+function colour(t,h,d,rt,rateOn){
   const wanted=[...document.querySelectorAll('#aspects input:checked')].map(c=>c.value);
   // winter relief: snow lit from the north-west, shadowed faces turn blue-grey with steepness
   const lit=Math.cos((t.aspect-315)*Math.PI/180), k=Math.min(1,t.slope/35);
@@ -590,16 +662,19 @@ function colour(t,h,d){
   // without a bulletin, show all steep slopes rather than none
   const hot=mode==='slope' || (mode==='manual' ? h>=+$('minEl').value && wanted.includes(a)
     : !usableBulletin() || (bulletin.b.avalancheProblems||[]).some(p=>problemHits(p,h,a)));
-  if(hot && t.slope>=30){
-    const k=t.slope<35?[242,212,61]:t.slope<40?[242,140,40]:t.slope<45?[224,52,43]:[142,59,181];
-    c=k.map(v=>v*(.75+.25*light));
-  }
-  return [mix(c,HAZE,haze),plain];
+  const steep=t.slope>=30&&(t.slope<35?[242,212,61]:t.slope<40?[242,140,40]:t.slope<45?[224,52,43]:[142,59,181]).map(v=>v*(.75+.25*light));
+  // günstig / grenzwertig / ungünstig layer; white where the slope area stays under 30°.
+  // Without a valid bulletin (rt null) it shows all steep slopes.
+  let rc=null;
+  if(rateOn) rc=mix(rt?(rt.cls?RATING_RGB[rt.cls].map(v=>v*(.75+.25*light)):c):steep||c,HAZE,haze);
+  if(hot&&steep) c=steep;
+  return [mix(c,HAZE,haze),plain,rc];
 }
 
 function renderPanorama(lat,lon){
   const eye=elevBest(lat,lon,zoomFor(0)).h+10;
   const img=new ImageData(W,H), bare=new ImageData(W,H), lines=new ImageData(W,H); // bare: without slope colours
+  const rateOn=$('rating').checked, rateImg=rateOn?new ImageData(W,H):null, rb=rateOn&&usableBulletin(); // rating only when its layer is on (~0.3 s)
   contourPts=new Map(); // level -> Map(col -> [{row,d}]), for the labels
   hits=new Array(W);
   for(let col=0;col<W;col++){
@@ -613,8 +688,10 @@ function renderPanorama(lat,lon){
       if(!(row<lowest)){ if(row>lowest+1) prev=NaN; continue; } // hidden behind nearer terrain: no contour across the gap
       const t=terrain(la,lo,z);
       if(!Number.isFinite(t.slope)) continue; // slope unknown (tile edge): never draw it as uncoloured, i.e. "safe"
-      const [c,p]=colour(t,h,d);
-      for(let y=row;y<lowest;y++){ img.data.set([c[0],c[1],c[2],255],(y*W+col)*4); bare.data.set([p[0],p[1],p[2],255],(y*W+col)*4); }
+      // günstig/ungünstig needs a valid bulletin; without one the layer shows all steep slopes
+      const rt=rb?rate(la,lo,z,h,t.aspect):null;
+      const [c,p,q]=colour(t,h,d,rt,rateOn);
+      for(let y=row;y<lowest;y++){ const o=(y*W+col)*4; img.data.set([c[0],c[1],c[2],255],o); bare.data.set([p[0],p[1],p[2],255],o); if(q) rateImg.data.set([q[0],q[1],q[2],255],o); }
       // contour line where the visible surface crosses a 100 m level; 100 m lines fade out from 6 to 12 km
       // (they get too dense to read), 500 m lines stay
       if(Number.isFinite(prev)&&lowest<H&&Math.floor(h/100)!==Math.floor(prev/100)){
@@ -629,7 +706,7 @@ function renderPanorama(lat,lon){
         }
       }
       prev=h;
-      hits[col].push({top:row,bottom:lowest,h,d,la,lo,z,...t});
+      hits[col].push({top:row,bottom:lowest,h,d,la,lo,z,rt,...t});
       lowest=row;
     }
   }
@@ -639,6 +716,8 @@ function renderPanorama(lat,lon){
   pano.getContext('2d').putImageData(img,0,0);
   relief=new OffscreenCanvas(W,H);
   relief.getContext('2d').putImageData(bare,0,0);
+  rated=null;
+  if(rateImg){ rated=new OffscreenCanvas(W,H); rated.getContext('2d').putImageData(rateImg,0,0); }
 }
 
 // Peak names from OpenStreetMap. Inside the tile area they come with the tiles (tiles/peaks.json),
@@ -716,7 +795,7 @@ function draw(){
   const s=scale(), span=w/s, left=view.az*PPD-span/2;
   // +1 px overlap hides the hairline where the 360° image wraps
   for(let x=((-left%W)+W)%W-W; x<span; x+=W){
-    g.drawImage($('slopes').checked?pano:relief,0,offY(),W,VIEW*PPD,x*s,0,W*s+1,h);
+    g.drawImage($('rating').checked&&rated?rated:$('slopes').checked?pano:relief,0,offY(),W,VIEW*PPD,x*s,0,W*s+1,h);
     if(contours&&$('contours').checked) g.drawImage(contours,0,offY(),W,VIEW*PPD,x*s,0,W*s+1,h);
   }
   g.font='600 13px system-ui,sans-serif'; g.textAlign='center'; g.lineJoin='round';
@@ -788,7 +867,8 @@ cv.onpointerup=e=>{
   const s=scale(), col=((Math.round(view.az*PPD+(e.offsetX-cv.clientWidth/2)/s))%W+W)%W, row=e.offsetY/s+offY();
   const h=hits[col].find(q=>row>=q.top&&row<q.bottom);
   $('info').hidden=false;
-  $('info').textContent=h?`${fmt(Math.round(h.h))} m · ${Math.round(h.slope)}° · Exposition ${DE[aspectName(h.aspect)]} · ${fmt(h.d/1000,1)} km entfernt · ${sourceNote(h.la,h.lo,h.z)}`:'Himmel';
+  $('info').textContent=h?`${fmt(Math.round(h.h))} m · ${Math.round(h.slope)}° · Exposition ${DE[aspectName(h.aspect)]} · ${fmt(h.d/1000,1)} km entfernt · ${sourceNote(h.la,h.lo,h.z)}`
+    +(h.rt&&$('rating').checked?` · ${RATING_NAME[h.rt.cls]}: Stufe ${fmt(h.rt.L,1)}${h.rt.m<.5?' (außerhalb Kernzone)':''}, steilste Stelle im Umkreis von ${h.rt.r} m ${Math.round(h.rt.msa)}°, Grenze ${fmt(h.rt.limit,1)}°`:''):'Himmel';
   infoAt=h?[h.la,h.lo]:null;
   $('info').classList.toggle('go',!!h);
   if(h) el('span','Hierhin stellen ›',$('info'),'gohint');
@@ -862,18 +942,26 @@ for(const d of document.querySelectorAll('dialog.sheet')) d.addEventListener('cl
   const r=d.getBoundingClientRect();
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom) d.close();
 });
-const rerender=()=>{ $('manualOpts').hidden=$('mode').value!=='manual'; if(hits){renderPanorama(+$('lat').value,+$('lon').value);draw()} };
-for(const el of [$('mode'),$('minEl'),...document.querySelectorAll('#aspects input')]) el.onchange=rerender;
-// slope colours can be hidden to read the relief
-function setSlopes(on){
-  $('slopes').checked=on; save('slopes',on);
-  $('legend').hidden=!on; // no colours, no legend
-  draw();
+function updateLegend(){
+  const on=$('rating').checked, r=on&&!!usableBulletin();
+  for(const e of document.querySelectorAll('.lg-slope')) e.hidden=r;
+  for(const e of document.querySelectorAll('.lg-rating')) e.hidden=!r;
+  $('legend').hidden=!on&&!$('slopes').checked; // no colours, no legend
 }
-$('slopes').onchange=()=>setSlopes($('slopes').checked);
+const rerender=()=>{ updateLegend(); $('manualOpts').hidden=$('mode').value!=='manual'; if(hits){renderPanorama(+$('lat').value,+$('lon').value);draw()} };
+for(const el of [$('mode'),$('minEl'),...document.querySelectorAll('#aspects input')]) el.onchange=rerender;
+// colour layers: slope steepness or günstig/ungünstig (both colour the terrain, so at most one is on);
+// both off shows the bare relief
+function setLayers(slopes,rating){
+  $('slopes').checked=slopes; $('rating').checked=rating; save('slopes',slopes); save('rating',rating);
+  updateLegend();
+  if(rating&&!rated&&hits) rerender(); else draw(); // the rating image is only computed while its layer is on
+}
+$('slopes').onchange=()=>setLayers($('slopes').checked,false);
+$('rating').onchange=()=>setLayers(false,$('rating').checked);
 $('bullOnStart').checked=load('bullOnStart')===true;
 $('bullOnStart').onchange=()=>save('bullOnStart',$('bullOnStart').checked);
-setSlopes(load('slopes')!==false);
+{ const rt=load('rating')===true; setLayers(!rt&&load('slopes')!==false,rt); }
 $('contours').checked=load('contours')!==false;
 $('contours').onchange=()=>{ save('contours',$('contours').checked); draw(); };
 // ---- offline (PWA) ----
