@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40">
+<!-- aspect rose (template): the app fills the petals of the listed aspects blue, by id -->
+  <polygon id="N" class="petal" points="20,20 15.8,9.8 20.0,0.5 24.2,9.8" fill="#fff" stroke="#10243A" stroke-width="1"/>
+  <polygon id="NE" class="petal" points="20,20 24.2,9.8 33.8,6.2 30.2,15.8" fill="#fff" stroke="#10243A" stroke-width="1"/>
+  <polygon id="E" class="petal" points="20,20 30.2,15.8 39.5,20.0 30.2,24.2" fill="#fff" stroke="#10243A" stroke-width="1"/>
+  <polygon id="SE" class="petal" points="20,20 30.2,24.2 33.8,33.8 24.2,30.2" fill="#fff" stroke="#10243A" stroke-width="1"/>
+  <polygon id="S" class="petal" points="20,20 24.2,30.2 20.0,39.5 15.8,30.2" fill="#fff" stroke="#10243A" stroke-width="1"/>
+  <polygon id="SW" class="petal" points="20,20 15.8,30.2 6.2,33.8 9.8,24.2" fill="#fff" stroke="#10243A" stroke-width="1"/>
+  <polygon id="W" class="petal" points="20,20 9.8,24.2 0.5,20.0 9.8,15.8" fill="#fff" stroke="#10243A" stroke-width="1"/>
+  <polygon id="NW" class="petal" points="20,20 9.8,15.8 6.2,6.2 15.8,9.8" fill="#fff" stroke="#10243A" stroke-width="1"/>
+  <text x="20" y="11.5" font-size="7.5" font-weight="700" text-anchor="middle" fill="#10243A" font-family="system-ui,sans-serif">N</text>
+  <text x="20" y="34" font-size="7.5" font-weight="700" text-anchor="middle" fill="#10243A" font-family="system-ui,sans-serif">S</text>
+</svg>

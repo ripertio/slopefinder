@@ -35,6 +35,8 @@ canvas:active{cursor:grabbing}
 .lvl{flex:none;width:24px;height:24px;border-radius:6px;font-weight:700;line-height:24px;text-align:center;background:#D5DFEB}
 .round{flex:none;width:44px;height:44px;border:0;border-radius:22px;background:#fff;font-size:22px;line-height:44px;padding:0;box-shadow:0 1px 4px #10243a26}
 .btns{display:flex;gap:8px}
+.round{display:flex;align-items:center;justify-content:center;color:var(--ink)}
+.ico{width:22px;height:22px;display:block} /* icons/ui/*.svg */
 .status{position:fixed;top:calc(max(16px,env(safe-area-inset-top)) + 56px);left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);background:#fffe;border-radius:14px;padding:6px 12px;font-size:13px;text-align:center}
 
 /* bottom: tap info, legend, direction bar */
@@ -102,8 +104,8 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
 <div class="bar">
   <button id="chip" class="chip" aria-label="Lawinenbericht öffnen"><span id="chipLvl" class="lvl">·</span><span id="chipTxt" class="txt">Lagebericht wird geladen…</span><span id="chipSym" class="syms" hidden></span></button>
   <div class="btns">
-    <button id="settingsBtn" class="round" aria-label="Einstellungen">⚙</button>
-    <button id="gps" class="round" aria-label="Meine Position">◎</button>
+    <button id="settingsBtn" class="round" aria-label="Einstellungen"><img class="ico" src="icons/ui/settings.svg" alt=""></button>
+    <button id="gps" class="round" aria-label="Meine Position"><img class="ico" src="icons/ui/locate.svg" alt=""></button>
   </div>
 </div>
 <div id="status" class="status" hidden></div>
@@ -114,7 +116,7 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
   <div id="legend" class="card legend">
     <span><b style="color:var(--c30)">■</b> 30–35°</span><span><b style="color:var(--c35)">■</b> 35–40°</span><span><b style="color:var(--c40)">■</b> 40–45°</span><span><b style="color:var(--c45)">■</b> &gt;45°</span>
   </div>
-  <div id="compass" class="compass" role="img" aria-label="Blickrichtung"><svg id="compassSvg" width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"></svg><span id="dirTxt">–</span></div>
+  <div id="compass" class="compass" role="img" aria-label="Blickrichtung"><span id="compassSvg"></span><span id="dirTxt">–</span></div>
   </div>
   <button id="about" class="fine">Prototyp · Hänge können steiler sein als dargestellt · Grenzen &amp; Quellen</button>
 </div>
@@ -122,7 +124,7 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
 <dialog id="bull" class="sheet" tabindex="-1"></dialog>
 
 <dialog id="settings" class="sheet" tabindex="-1">
-  <button class="collapse" data-close aria-label="Einklappen"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  <button class="collapse" data-close aria-label="Einklappen"><img src="icons/ui/collapse.svg" width="14" height="14" alt=""></button>
   <div class="label">Einstellungen</div>
   <label class="field">Ansicht
     <select id="mode">
@@ -451,11 +453,26 @@ function updateChip(){
   }
   $('chipSym').hidden=true; $('chip').classList.remove('sym'); $('chipTxt').hidden=false;
 }
-// ---- EAWS-style symbols (drawn here; the problem pictograms are EAWS files in icons/problems, see CLAUDE.md) ----
-const SVGNS='http://www.w3.org/2000/svg', SYM_BLUE='#5B9BE0';
-function svg(w,h,body){
-  const e=document.createElementNS(SVGNS,'svg'); e.setAttribute('viewBox',`0 0 ${w} ${h}`);
-  e.setAttribute('width',w); e.setAttribute('height',h); e.setAttribute('aria-hidden','true'); e.innerHTML=body; return e;
+// ---- symbols: SVG templates in icons/ui (rose, elevation, compass), EAWS pictograms in icons/problems ----
+const SYM_BLUE='#5B9BE0', TPL={};
+// load the templates once; the app only colours or moves parts of them (by id)
+const symbolsReady=Promise.all(['aspect-rose','elevation','compass'].map(async n=>{
+  const r=await fetch(`icons/ui/${n}.svg`); if(!r.ok) throw new Error(n+'.svg: '+r.status);
+  TPL[n]=new DOMParser().parseFromString(await r.text(),'image/svg+xml').documentElement;
+})).catch(e=>console.warn('symbols',e)).then(()=>updateDir());
+let uid=0;
+function tpl(name,w,h){
+  if(!TPL[name]){ // template missing (offline before first load): empty symbol, the text next to it still says it
+    const e=document.createElementNS('http://www.w3.org/2000/svg','svg'); e.setAttribute('width',w); e.setAttribute('height',h);
+    e.$=()=>document.createElementNS('http://www.w3.org/2000/svg','g'); return e;
+  }
+  const e=document.importNode(TPL[name],true); e.setAttribute('width',w); e.setAttribute('height',h); e.setAttribute('aria-hidden','true');
+  // ids must be unique in the page (several roses at once): suffix them, and the url(#…) references
+  const n=++uid;
+  for(const x of e.querySelectorAll('[id]')) x.id+='-'+n;
+  for(const x of e.querySelectorAll('[clip-path]')) x.setAttribute('clip-path',x.getAttribute('clip-path').replace(/#([\w-]+)/,'#$1-'+n));
+  e.$=id=>e.querySelector(`#${id}-${n}`);
+  return e;
 }
 // level bar: one colour, or split by elevation (upper part = level above the bound)
 function levelBar(node,b){
@@ -471,24 +488,21 @@ function problemIcon(p){
   img.src=`icons/problems/${p.problemType}.svg`;
   return img;
 }
-// aspect rose: 8 petals, N up, listed aspects blue
+// aspect rose (icons/ui/aspect-rose.svg): listed aspects blue
 function aspectRose(list){
-  const on=new Set(list?.length?list:NAMES), c=20, r1=11, r2=19.5, pt=(a,r)=>`${(c+r*Math.sin(a*Math.PI/180)).toFixed(1)},${(c-r*Math.cos(a*Math.PI/180)).toFixed(1)}`;
-  const petals=NAMES.map((n,i)=>{ const a=i*45;
-    return `<polygon points="${c},${c} ${pt(a-22.5,r1)} ${pt(a,r2)} ${pt(a+22.5,r1)}" fill="${on.has(n)?SYM_BLUE:'#fff'}" stroke="#10243A" stroke-width="1"/>`; }).join('');
-  return svg(40,40,petals+`<text x="20" y="11.5" font-size="7.5" font-weight="700" text-anchor="middle" fill="#10243A">N</text>`
-    +`<text x="20" y="34" font-size="7.5" font-weight="700" text-anchor="middle" fill="#10243A">S</text>`);
+  const on=new Set(list?.length?list:NAMES), e=tpl('aspect-rose',40,40);
+  for(const n of NAMES) if(on.has(n)) e.$(n).setAttribute('fill',SYM_BLUE);
+  return e;
 }
-// elevation: mountain with the affected part blue, arrow and bound(s)
-function elevIcon(e){
-  const lo=e?.lowerBound, hi=e?.upperBound, t=v=>v==='treeline'?'Waldgr.':v+'m';
-  const id='m'+Math.random().toString(36).slice(2,8);
-  const band=lo&&hi?[10,26]:lo?[0,22]:hi?[22,40]:[0,40]; // y range painted blue (0 = summit)
-  const lines=(lo&&hi?[10,26]:lo||hi?[22]:[]).map(y=>`<line x1="0" x2="44" y1="${y}" y2="${y}" stroke="#10243A" stroke-width="1.2"/>`).join('');
-  const m='M2,38 L17,8 L21,14 L26,4 L42,38 Z';
-  const icon=svg(44,40,`<clipPath id="${id}"><path d="${m}"/></clipPath>`
-    +`<rect x="0" y="${band[0]}" width="44" height="${band[1]-band[0]}" fill="${SYM_BLUE}" clip-path="url(#${id})"/>`
-    +`<g clip-path="url(#${id})">${lines}</g><path d="${m}" fill="none" stroke="#10243A" stroke-width="1.4" stroke-linejoin="round"/>`);
+// elevation (icons/ui/elevation.svg): affected part of the mountain blue, arrow and bound(s)
+function elevIcon(el_){
+  const lo=el_?.lowerBound, hi=el_?.upperBound, t=v=>v==='treeline'?'Waldgr.':v+'m';
+  const band=lo&&hi?[10,26]:lo?[0,22]:hi?[22,40]:[0,40], lines=lo&&hi?[10,26]:lo||hi?[22]:[]; // y, 0 = summit
+  const icon=tpl('elevation',44,40), b=icon.$('band');
+  b.setAttribute('y',band[0]); b.setAttribute('height',band[1]-band[0]);
+  ['line1','line2'].forEach((id,i)=>{ const l=icon.$(id);
+    if(lines[i]===undefined) l.setAttribute('visibility','hidden');
+    else{ l.setAttribute('y1',lines[i]); l.setAttribute('y2',lines[i]); l.setAttribute('visibility','visible'); } });
   const box=document.createElement('span'); box.className='elev'; box.append(icon);
   if(lo||hi) el('span',lo&&hi?`${t(lo)}–${t(hi)}`:lo?`↑ ${t(lo)}`:`↓ ${t(hi)}`,box);
   return box;
@@ -496,7 +510,7 @@ function elevIcon(e){
 function showBulletin(){
   const box=$('bull'); box.replaceChildren();
   const fold=el('button','',box,'collapse'); fold.setAttribute('aria-label','Einklappen'); fold.onclick=()=>box.close();
-  fold.innerHTML='<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  fold.innerHTML='<img src="icons/ui/collapse.svg" width="14" height="14" alt="">';
   const f=t=>new Date(t).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'});
   const label=el('div','Lawinenbericht',box,'label'), head=el('div','',box,'head');
   const badge=el('div','',head,'badge'), titles=el('div','',head);
@@ -683,16 +697,13 @@ function updateDir(){
   const az=((view.az%360)+360)%360, i=Math.round(az/45)%8;
   $('dirTxt').textContent=`${DE[NAMES[i]]} ${Math.round(az)%360}°`;
   $('compass').setAttribute('aria-label',`Blickrichtung ${DE[NAMES[i]]}, ${Math.round(az)%360} Grad`);
-  // blue wedge = horizontal field of view on screen, under the rose outline (N up, like the aspect rose)
-  const fov=Math.min(359,cv.clientWidth/scale()/PPD), c=32, R=30, r1=17, r2=29;
-  const p=(a,r)=>`${(c+r*Math.sin(a*Math.PI/180)).toFixed(1)},${(c-r*Math.cos(a*Math.PI/180)).toFixed(1)}`;
-  const wedge=`M${c},${c} L${p(az-fov/2,R)} A${R},${R} 0 ${fov>180?1:0} 1 ${p(az+fov/2,R)} Z`;
-  const petals=NAMES.map((n,k)=>`<polygon points="${c},${c} ${p(k*45-22.5,r1)} ${p(k*45,r2)} ${p(k*45+22.5,r1)}" fill="none" stroke="#10243A" stroke-width="1.3"/>`).join('');
-  $('compassSvg').innerHTML=`<circle cx="${c}" cy="${c}" r="${R+1}" fill="#EEF2F7"/>`
-    +`<path d="${wedge}" fill="${SYM_BLUE}"/>${petals}`
-    +`<line x1="${c}" y1="${c}" x2="${p(az,R).replace(',','" y2="')}" stroke="#10243A" stroke-width="2" stroke-linecap="round"/>`
-    +`<text x="${c}" y="15" font-size="10" font-weight="700" text-anchor="middle" fill="#10243A">N</text>`
-    +`<text x="${c}" y="56" font-size="10" font-weight="700" text-anchor="middle" fill="#10243A">S</text>`;
+  // icons/ui/compass.svg: blue wedge = horizontal field of view on screen, needle = view direction
+  if(!TPL.compass) return;
+  let c=$('compassSvg').firstChild;
+  if(!c){ c=tpl('compass',34,34); $('compassSvg').append(c); }
+  const fov=Math.min(359,cv.clientWidth/scale()/PPD), R=30, p=(a,r)=>`${(32+r*Math.sin(a*Math.PI/180)).toFixed(1)},${(32-r*Math.cos(a*Math.PI/180)).toFixed(1)}`;
+  c.$('view').setAttribute('d',`M32,32 L${p(az-fov/2,R)} A${R},${R} 0 ${fov>180?1:0} 1 ${p(az+fov/2,R)} Z`);
+  c.$('needle').setAttribute('transform',`rotate(${az.toFixed(1)} 32 32)`);
 }
 function draw(){
   const w=cv.clientWidth, h=cv.clientHeight, dpr=devicePixelRatio||1;
@@ -799,6 +810,7 @@ addEventListener('keydown',e=>{
 
 async function run(){
   if(busy) return; busy=true;
+  await symbolsReady; // chip symbols are templates in icons/ui
   $('info').hidden=true;
   try{
     const lat=+$('lat').value, lon=+$('lon').value;

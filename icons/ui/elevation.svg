@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 40" width="44" height="40">
+<!-- elevation (template): the app sets the blue band (#band y/height) and shows #line1/#line2 at the bounds -->
+  <defs><clipPath id="mountain"><path d="M2,38 L17,8 L21,14 L26,4 L42,38 Z"/></clipPath></defs>
+  <g clip-path="url(#mountain)">
+    <rect id="band" x="0" y="0" width="44" height="40" fill="#5B9BE0"/>
+    <line id="line1" x1="0" x2="44" y1="22" y2="22" stroke="#10243A" stroke-width="1.2"/>
+    <line id="line2" x1="0" x2="44" y1="22" y2="22" stroke="#10243A" stroke-width="1.2" visibility="hidden"/>
+  </g>
+  <path d="M2,38 L17,8 L21,14 L26,4 L42,38 Z" fill="none" stroke="#10243A" stroke-width="1.4" stroke-linejoin="round"/>
+</svg>

@@ -8,6 +8,10 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
 - Ray-cast panorama, slope classes 30/35/40/45°, peak names, tap for slope/aspect/elevation
 - Slope layer switch in ⚙ ('Hangneigung einfärben', localStorage 'slopes'): renderer keeps two images (pano, relief).
   Switched off, the legend is hidden (user decision 22 Dec 2026: no warning banner). The choice survives reloads.
+- All icons are files in icons/ui (in the SW shell list; bump VERSION when adding one): settings.svg (three dots, the
+  '⚙ sheet' in these notes), locate.svg (crosshair), collapse.svg, and templates the app fills in by id:
+  aspect-rose.svg (petal ids N..NW), elevation.svg (#band, #line1/#line2), compass.svg (#view wedge, #needle).
+  No 'Panorama berechnen' button: closing the settings sheet recalculates if lat/lon changed.
 - Direction: compass at the bottom (rose, blue wedge = horizontal field of view, 'SW 225°'); the ◀ ▶ bar is gone,
   turning is by drag, wheel or arrow keys.
 - Bulletin chip shows EAWS-style symbols for the main problem: level bar (split colours if the level depends on elevation),

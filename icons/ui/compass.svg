@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+<!-- compass (template): the app sets #view (field of view wedge) and turns #needle (rotate around 32,32) -->
+  <circle cx="32" cy="32" r="31" fill="#EEF2F7"/>
+  <path id="view" d="M32,32 L32,2 A30,30 0 0 1 45,5 Z" fill="#5B9BE0"/>
+  <polygon points="32,32 25.5,16.3 32.0,3.0 38.5,16.3" fill="none" stroke="#10243A" stroke-width="1.3"/>
+  <polygon points="32,32 38.5,16.3 52.5,11.5 47.7,25.5" fill="none" stroke="#10243A" stroke-width="1.3"/>
+  <polygon points="32,32 47.7,25.5 61.0,32.0 47.7,38.5" fill="none" stroke="#10243A" stroke-width="1.3"/>
+  <polygon points="32,32 47.7,38.5 52.5,52.5 38.5,47.7" fill="none" stroke="#10243A" stroke-width="1.3"/>
+  <polygon points="32,32 38.5,47.7 32.0,61.0 25.5,47.7" fill="none" stroke="#10243A" stroke-width="1.3"/>
+  <polygon points="32,32 25.5,47.7 11.5,52.5 16.3,38.5" fill="none" stroke="#10243A" stroke-width="1.3"/>
+  <polygon points="32,32 16.3,38.5 3.0,32.0 16.3,25.5" fill="none" stroke="#10243A" stroke-width="1.3"/>
+  <polygon points="32,32 16.3,25.5 11.5,11.5 25.5,16.3" fill="none" stroke="#10243A" stroke-width="1.3"/>
+  <line id="needle" x1="32" y1="32" x2="32" y2="2" stroke="#10243A" stroke-width="2" stroke-linecap="round"/>
+  <text x="32" y="15" font-size="10" font-weight="700" text-anchor="middle" fill="#10243A" font-family="system-ui,sans-serif">N</text>
+  <text x="32" y="56" font-size="10" font-weight="700" text-anchor="middle" fill="#10243A" font-family="system-ui,sans-serif">S</text>
+</svg>
