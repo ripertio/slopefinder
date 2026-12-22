@@ -15,9 +15,11 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
 - User confirmed terrain rendering in a normal browser. Restyle checked by Claude in headless Chrome with the live bulletin
   (22 Dec 2026: Allgäuer Alpen Ost, level 2, Altschnee); not yet checked by the user.
 - Claude's file preview blocks the external requests ("Failed to fetch").
-- Local LiDAR tiles in `tiles/` (z11-14, bbox 10.15,47.32,10.50,47.53, 43 MB) + `tiles/manifest.json`; the app uses them where listed, AWS elsewhere.
-  z14 is used within 2 km. Tap info names the source resolution.
-  Rebuild: `.venv/bin/python scripts/build_tiles.py "data/raw/DTM Germany 20m v3b by Sonny.tif" "data/raw/DTM Austria 10m v2 by Sonny.tif" --bbox 10.15,47.32,10.50,47.53 --zooms 11-14 --out tiles` (~15 s; delete tiles/ first)
+- Local LiDAR tiles in `tiles/` (z11-14, bbox 9.53,46.84,10.50,47.60 = Allgäu + Vorarlberg + Arlberg, 290 MB, 2604 tiles) + `tiles/manifest.json`; the app uses them where listed, AWS elsewhere.
+  App zooms by distance: z14 < 4 km, z13 < 10 km, z12 < 20 km, z11 beyond (slopes come from 2 tile pixels;
+  keep them near the 1/8° screen pixel). Ray step d*0.004. Render ~2.5 s on a laptop. Tap info names the source resolution.
+  Rebuild: `.venv/bin/python scripts/build_tiles.py "data/raw/DTM Germany 20m v3b by Sonny.tif" "data/raw/DTM Austria 10m v2 by Sonny.tif" --bbox 9.53,46.84,10.50,47.60 --zooms 11-14 --out tiles` (~5 min; delete tiles/ first).
+  No CH/LI source: those tiles are left out and the app uses AWS there
   Then the peak list: `.venv/bin/python scripts/build_peaks.py` (Overpass, tile bbox + 25 km -> tiles/peaks.json, ~75 kB).
   The app takes peak names from it when the 25 km view circle lies inside; elsewhere Overpass (overpass-api.de, then
   the maps.mail.ru mirror, 20 s timeout each), then names stored from earlier answers. Public Overpass is often down (406/502).
@@ -55,7 +57,7 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
    region outlines network-first. Bulletins and peak names are NOT cached by the SW: the page keeps whole bulletin files
    per service (localStorage 'bulletins:<code>', with fetchedAt) and peaks ('peaks'), so offline it shows 'Stand vor X h'.
    Expired stored bulletin: shown with warning, never filters (all steep slopes). Missing tiles: coarser zoom or gap + warning;
-   unknown slope is never drawn as uncoloured terrain. ⚙ sheet: 'Gebiet speichern' 2/5/10 km (5 km ≈ 20 MB).
+   unknown slope is never drawn as uncoloured terrain. ⚙ sheet: 'Gebiet speichern' 2/5/10 km (2/5/10 km ≈ 27/40/73 MB).
    Bump VERSION in sw.js when the shell file list changes.
 3. Skitourenguru terrain hazard map (ATHM): private, non-commercial use; republication needs consent. No file obtained yet.
 

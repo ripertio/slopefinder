@@ -9,6 +9,14 @@ cd "$(dirname "$0")/.."
 . scripts/deploy.local
 : "${HOST:?HOST not set in scripts/deploy.local}" "${DIR:?DIR not set in scripts/deploy.local}"
 
+# --tiles: only copy tiles/ (manifest, peak list, terrain). The container mounts it, so no rebuild or restart;
+# the app reads tiles/manifest.json on its next start.
+if [ "${1:-}" = "--tiles" ]; then
+  [ -f tiles/manifest.json ] || { echo "No tiles/manifest.json: build the tiles first." >&2; exit 1; }
+  rsync -a --delete tiles/ "$HOST:$DIR/tiles/"
+  exit 0
+fi
+
 # the server gets what is pushed, so make sure that is what is here
 if [ -n "$(git status --porcelain)" ]; then
   echo "Uncommitted changes: commit and push first." >&2; git status --short >&2; exit 1

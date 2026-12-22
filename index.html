@@ -159,7 +159,9 @@ NAMES.forEach(n=>{
 function setStatus(t){ $('status').textContent=t; $('status').hidden=!t; }
 
 // ---- terrain ----
-const zoomFor=d=>d<2000&&local.zooms.includes(14)?14:d<4000?13:d<10000?12:11;
+// finest tiles as far out as they still add detail: slopes are measured over 2 tile pixels
+// (z14 13 m, z13 26 m, z12 52 m), a screen pixel is 1/8° (9 m at 4 km, 22 m at 10 km, 44 m at 20 km)
+const zoomFor=d=>d<4000&&local.zooms.includes(14)?14:d<10000?13:d<20000?12:11;
 async function loadManifest(){
   try{ const r=await fetch(LOCAL+'manifest.json'); if(r.ok) local=await r.json(); }
   catch(e){ console.warn('no local tiles',e); }
@@ -235,7 +237,7 @@ async function loadArea(lat,lon){
 }
 // every tile a panorama from any point within rKm of (lat,lon) can need (see zoomFor)
 function areaTiles(lat,lon,rKm){
-  const keys=new Set(), reach={11:MAXD+200,12:10000,13:4000,14:2000};
+  const keys=new Set(), reach={11:MAXD+200,12:20000,13:10000,14:4000};
   for(const z of [11,12,13,14]){
     if(z===14&&!local.zooms.includes(14)) continue;
     const m=rKm*1000+reach[z]+300;
@@ -459,7 +461,7 @@ function renderPanorama(lat,lon){
   hits=new Array(W);
   for(let col=0;col<W;col++){
     const az=col/PPD; let lowest=H; hits[col]=[];
-    for(let d=8;d<MAXD;d+=Math.max(3,d*.008)){ // fine steps near the viewer, or close terrain turns into blocks
+    for(let d=8;d<MAXD;d+=Math.max(3,d*.004)){ // fine steps (half a screen pixel), or terrain turns into blocks and thin ridges get skipped
       const [la,lo]=move(lat,lon,az,d), {h,z}=elevBest(la,lo,zoomFor(d));
       if(z<0) continue; // no data at all: leave a gap, reported as missing tiles
       const drop=d*d/(2*R)*.87;
@@ -550,16 +552,18 @@ function draw(){
   for(const p of peaks){
     const x=((p.col-left)%W+W)%W*s;
     const y=(p.row-offY())*s;
-    // skip labels off screen (vertically too, the view can look up and down) or too close to another
-    if(x>w||y<0||y>h||used.some(u=>Math.abs(u-x)<90)) continue;
-    used.push(x);
+    // skip labels off screen (vertically too, the view can look up and down)
+    if(x>w||y<0||y>h) continue;
     // label above the peak; near the top edge (under the top bar) below it, so it stays visible
     const dir=y<100?1:-1, ly=y+dir*(dir>0?44:36);
-    g.strokeStyle='#10243A'; g.lineWidth=1;
-    g.beginPath(); g.moveTo(x,y); g.lineTo(x,y+dir*30); g.stroke();
     const label=`${p.name} · ${fmt(Math.round(p.h))} m`;
     // keep the text on screen for peaks near the left or right edge
     const half=g.measureText(label).width/2+6, lx=Math.min(Math.max(x,half),w-half);
+    // peaks come highest first: a lower peak whose label would overlap one already drawn gets none
+    if(used.some(u=>lx-half<u.r&&lx+half>u.l&&Math.abs(ly-u.y)<18)) continue;
+    used.push({l:lx-half,r:lx+half,y:ly});
+    g.strokeStyle='#10243A'; g.lineWidth=1;
+    g.beginPath(); g.moveTo(x,y); g.lineTo(x,y+dir*30); g.stroke();
     g.strokeStyle='rgba(255,255,255,.75)'; g.lineWidth=3; g.strokeText(label,lx,ly);
     g.fillStyle='#10243A'; g.fillText(label,lx,ly);
   }
