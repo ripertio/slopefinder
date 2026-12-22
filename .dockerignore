@@ -8,3 +8,5 @@
 !apple-touch-icon.png
 !deploy/nginx.conf
 !deploy/headers.inc
+!icons/
+!icons/**

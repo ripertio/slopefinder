@@ -9,6 +9,12 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
 - Slope layer switch in ⚙ ('Hangneigung einfärben', localStorage 'slopes'): renderer keeps two images (pano, relief).
   Switched off, the legend is replaced by a red banner 'Hangneigung ausgeblendet – Gelände nicht bewertet' that turns it
   back on (safety rule: plain relief must never look like rated terrain). The choice survives reloads.
+- Bulletin chip shows EAWS-style symbols for the main problem: level bar (split colours if the level depends on elevation),
+  problem pictogram, aspect rose, elevation icon; '+N' for more problems. Tap opens the sheet. The sheet no longer opens
+  on start unless ⚙ 'Lagebericht beim Start öffnen' (localStorage 'bullOnStart'). No/expired bulletin: text + '!' as before.
+  Problem pictograms: EAWS colour SVGs (avalanches.org/downloads, user downloaded; no licence text found, credited in
+  Grenzen & Quellen) in icons/problems/<problemType>.svg. 7 of 8 types; favourable_situation has none (name shown).
+  The two optional-set files (cornices, no_distinct) got viewBox="0 0 600 600" added, else they crop at 40 px.
 - Contour lines (Höhenlinien): 100 m (fade out 6-12 km), 500 m darker; separate layer over the panorama,
   toggle in ⚙ (localStorage 'contours').
   Height labels on the lines (labelContours): 500 m everywhere, 100 m within 6 km, only on flat-ish runs, no overlaps, per height 1 on a phone (leftmost), up to 3 on wide screens. Drawn only where the visible surface crosses a level, never across hidden gaps.
@@ -16,7 +22,7 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
 - View pans left/right and up/down (drag, wheel, arrow keys; image covers +60°..-60°, 70° tall on screen).
   After render the view is raised so the nearby skyline is visible (fitView); labels near edges stay on screen.
 - UI German, winter-relief style after the mockup `Lawinen-Panorama · Winter-Relief.html` (mobile first, 390x844 frames):
-  bulletin sheet on start (again only when the bulletin changes), chip reopens it; ⚙ sheet holds view mode, manual filter,
+  bulletin chip with symbols opens the sheet (no sheet on start by default); ⚙ sheet holds view mode, manual filter,
   lat/lon, limits and sources (not in the mockup, kept so no feature is lost). Default view: 47.49453, 10.44531, looking SW.
 - Bulletin popup and hotspot filter (all listed avalanche problems: aspect + elevation, slope >= 30°)
 - User confirmed terrain rendering in a normal browser. Restyle checked by Claude in headless Chrome with the live bulletin
