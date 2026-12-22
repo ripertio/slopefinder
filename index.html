@@ -142,7 +142,6 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
     <label class="field">Breite<input id="lat" type="number" step="any" value="47.49453"></label>
     <label class="field">Länge<input id="lon" type="number" step="any" value="10.44531"></label>
   </div>
-  <button id="go" class="primary">Panorama berechnen</button>
   <div class="offline">
     <div class="label">Offline</div>
     <p id="offlineInfo" class="hint">Noch kein Gebiet gespeichert.</p>
@@ -822,10 +821,16 @@ $('gps').onclick=()=>{
     p=>{$('lat').value=p.coords.latitude.toFixed(5);$('lon').value=p.coords.longitude.toFixed(5);run()},
     e=>setStatus('Kein Standort: '+e.message));
 };
-const openSettings=()=>{ updateOfflineInfo(); $('settings').showModal(); $('settings').focus(); };
+// position changed in ⚙: recalculate when the sheet closes (no extra button)
+let shownAt='';
+const posKey=()=>`${+$('lat').value},${+$('lon').value}`;
+const openSettings=()=>{ shownAt=posKey(); updateOfflineInfo(); $('settings').showModal(); $('settings').focus(); };
+$('settings').addEventListener('close',()=>{
+  const lat=+$('lat').value, lon=+$('lon').value;
+  if(posKey()!==shownAt&&Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=85&&Math.abs(lon)<=180) run();
+});
 $('settingsBtn').onclick=openSettings;
 $('about').onclick=()=>{ $('limits').open=true; openSettings(); };
-$('go').onclick=()=>{ $('settings').close(); run(); };
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 // a tap outside a sheet (on the dimmed panorama) closes it; Esc closes it too (built into modal dialogs)
 for(const d of document.querySelectorAll('dialog.sheet')) d.addEventListener('click',e=>{
