@@ -35,6 +35,8 @@ canvas:active{cursor:grabbing}
 .card{background:#fff;border-radius:14px;padding:12px;font-size:13px}
 .legend{display:flex;justify-content:space-between;gap:6px}
 .legend b{font-weight:400}
+.slopes-off{display:block;width:100%;border:0;text-align:center;font:inherit;font-size:13px;font-weight:600;color:#fff;background:var(--c40);cursor:pointer}
+.slopes-off[hidden],.legend[hidden]{display:none}
 .dir{background:var(--ink);color:#fff;border-radius:14px;padding:4px 4px 12px;text-align:center;font-size:13px}
 .dir .row{display:flex;justify-content:space-between;align-items:center;font-size:16px;font-weight:600}
 .dir button{background:none;border:0;color:#fff;font-size:16px;width:44px;height:44px}
@@ -85,7 +87,8 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
 
 <div class="bottom">
   <div id="info" class="card" hidden></div>
-  <div class="card legend">
+  <button id="slopesOff" class="card slopes-off" hidden>Hangneigung ausgeblendet – Gelände nicht bewertet · <u>Einblenden</u></button>
+  <div id="legend" class="card legend">
     <span><b style="color:var(--c30)">■</b> 30–35°</span><span><b style="color:var(--c35)">■</b> 35–40°</span><span><b style="color:var(--c40)">■</b> 40–45°</span><span><b style="color:var(--c45)">■</b> &gt;45°</span>
   </div>
   <div class="dir">
@@ -105,6 +108,7 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
       <option value="manual">Nur Brennpunkte, selbst gewählt</option>
     </select>
   </label>
+  <label class="check"><input id="slopes" type="checkbox" checked> Hangneigung einfärben</label>
   <label class="check"><input id="contours" type="checkbox" checked> Höhenlinien (alle 100 m, kräftiger alle 500 m)</label>
   <div id="manualOpts" hidden>
     <label class="field">Ab Höhe (m)<input id="minEl" type="number" step="100" value="1800"></label>
@@ -152,7 +156,7 @@ const DE={N:'N',NE:'NO',E:'O',SE:'SO',S:'S',SW:'SW',W:'W',NW:'NW'};
 const PPD=8, TOP=60, BOTTOM=-60, VIEW=70, W=360*PPD, H=(TOP-BOTTOM)*PPD, MAXD=25000, R=6371000;
 const $=id=>document.getElementById(id);
 const tiles=new Map();
-let pano, contours, contourPts=new Map(), hits, peaks=[], view={az:225,el:-5}, busy=false; // default: south-west, centre 5° below the horizon
+let pano, relief, contours, contourPts=new Map(), hits, peaks=[], view={az:225,el:-5}, busy=false; // default: south-west, centre 5° below the horizon
 const clampEl=el=>Math.max(BOTTOM+VIEW/2,Math.min(TOP-VIEW/2,el));
 const fmt=(v,d=0)=>v.toLocaleString('de-DE',{maximumFractionDigits:d,minimumFractionDigits:d});
 
@@ -485,6 +489,7 @@ function colour(t,h,d){
   const lit=Math.cos((t.aspect-315)*Math.PI/180), k=Math.min(1,t.slope/35);
   const light=Math.max(0,Math.min(1,.8+.3*lit*k));
   let c=mix(SHADOW,SNOW,light);
+  const haze=Math.min(.65,d/MAXD*.8), plain=mix(c,HAZE,haze); // relief only, for the layer switched off
   const mode=$('mode').value, a=aspectName(t.aspect);
   // without a bulletin, show all steep slopes rather than none
   const hot=mode==='slope' || (mode==='manual' ? h>=+$('minEl').value && wanted.includes(a)
@@ -493,12 +498,12 @@ function colour(t,h,d){
     const k=t.slope<35?[242,212,61]:t.slope<40?[242,140,40]:t.slope<45?[224,52,43]:[142,59,181];
     c=k.map(v=>v*(.75+.25*light));
   }
-  return mix(c,HAZE,Math.min(.65,d/MAXD*.8));
+  return [mix(c,HAZE,haze),plain];
 }
 
 function renderPanorama(lat,lon){
   const eye=elevBest(lat,lon,zoomFor(0)).h+10;
-  const img=new ImageData(W,H), lines=new ImageData(W,H);
+  const img=new ImageData(W,H), bare=new ImageData(W,H), lines=new ImageData(W,H); // bare: without slope colours
   contourPts=new Map(); // level -> Map(col -> [{row,d}]), for the labels
   hits=new Array(W);
   for(let col=0;col<W;col++){
@@ -512,8 +517,8 @@ function renderPanorama(lat,lon){
       if(!(row<lowest)){ if(row>lowest+1) prev=NaN; continue; } // hidden behind nearer terrain: no contour across the gap
       const t=terrain(la,lo,z);
       if(!Number.isFinite(t.slope)) continue; // slope unknown (tile edge): never draw it as uncoloured, i.e. "safe"
-      const c=colour(t,h,d);
-      for(let y=row;y<lowest;y++) img.data.set([c[0],c[1],c[2],255],(y*W+col)*4);
+      const [c,p]=colour(t,h,d);
+      for(let y=row;y<lowest;y++){ img.data.set([c[0],c[1],c[2],255],(y*W+col)*4); bare.data.set([p[0],p[1],p[2],255],(y*W+col)*4); }
       // contour line where the visible surface crosses a 100 m level; 100 m lines fade out from 6 to 12 km
       // (they get too dense to read), 500 m lines stay
       if(Number.isFinite(prev)&&lowest<H&&Math.floor(h/100)!==Math.floor(prev/100)){
@@ -536,6 +541,8 @@ function renderPanorama(lat,lon){
   contours.getContext('2d').putImageData(lines,0,0);
   pano=new OffscreenCanvas(W,H);
   pano.getContext('2d').putImageData(img,0,0);
+  relief=new OffscreenCanvas(W,H);
+  relief.getContext('2d').putImageData(bare,0,0);
 }
 
 // Peak names from OpenStreetMap. Inside the tile area they come with the tiles (tiles/peaks.json),
@@ -605,7 +612,7 @@ function draw(){
   const s=scale(), span=w/s, left=view.az*PPD-span/2;
   // +1 px overlap hides the hairline where the 360° image wraps
   for(let x=((-left%W)+W)%W-W; x<span; x+=W){
-    g.drawImage(pano,0,offY(),W,VIEW*PPD,x*s,0,W*s+1,h);
+    g.drawImage($('slopes').checked?pano:relief,0,offY(),W,VIEW*PPD,x*s,0,W*s+1,h);
     if(contours&&$('contours').checked) g.drawImage(contours,0,offY(),W,VIEW*PPD,x*s,0,W*s+1,h);
   }
   g.font='600 13px system-ui,sans-serif'; g.textAlign='center'; g.lineJoin='round';
@@ -731,6 +738,15 @@ $('go').onclick=()=>{ $('settings').close(); run(); };
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 const rerender=()=>{ $('manualOpts').hidden=$('mode').value!=='manual'; if(hits){renderPanorama(+$('lat').value,+$('lon').value);draw()} };
 for(const el of [$('mode'),$('minEl'),...document.querySelectorAll('#aspects input')]) el.onchange=rerender;
+// slope colours can be hidden to read the relief, but then the screen says that the terrain is not rated
+function setSlopes(on){
+  $('slopes').checked=on; save('slopes',on);
+  $('legend').hidden=!on; $('slopesOff').hidden=on;
+  draw();
+}
+$('slopes').onchange=()=>setSlopes($('slopes').checked);
+$('slopesOff').onclick=()=>setSlopes(true);
+setSlopes(load('slopes')!==false);
 $('contours').checked=load('contours')!==false;
 $('contours').onchange=()=>{ save('contours',$('contours').checked); draw(); };
 // ---- offline (PWA) ----

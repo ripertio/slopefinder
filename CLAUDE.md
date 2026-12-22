@@ -6,6 +6,9 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
 ## State (22 Dec 2026)
 - `index.html`: single file, no build step. Run: `python3 -m http.server 8000 --bind 127.0.0.1`, open http://localhost:8000
 - Ray-cast panorama, slope classes 30/35/40/45°, peak names, tap for slope/aspect/elevation
+- Slope layer switch in ⚙ ('Hangneigung einfärben', localStorage 'slopes'): renderer keeps two images (pano, relief).
+  Switched off, the legend is replaced by a red banner 'Hangneigung ausgeblendet – Gelände nicht bewertet' that turns it
+  back on (safety rule: plain relief must never look like rated terrain). The choice survives reloads.
 - Contour lines (Höhenlinien): 100 m (fade out 6-12 km), 500 m darker; separate layer over the panorama,
   toggle in ⚙ (localStorage 'contours').
   Height labels on the lines (labelContours): 500 m everywhere, 100 m within 6 km, only on flat-ish runs, no overlaps, per height 1 on a phone (leftmost), up to 3 on wide screens. Drawn only where the visible surface crosses a level, never across hidden gaps.
