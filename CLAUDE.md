@@ -6,6 +6,10 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
 ## State (22 Dec 2026)
 - `index.html`: single file, no build step. Run: `python3 -m http.server 8000 --bind 127.0.0.1`, open http://localhost:8000
 - Ray-cast panorama, slope classes 30/35/40/45°, peak names, tap for slope/aspect/elevation
+- Contour lines (Höhenlinien): 100 m (fade out 6-12 km), 500 m darker; separate layer over the panorama,
+  toggle in ⚙ (localStorage 'contours').
+  Height labels on the lines (labelContours): 500 m everywhere, 100 m within 6 km, only on flat-ish runs, no overlaps, per height 1 on a phone (leftmost), up to 3 on wide screens. Drawn only where the visible surface crosses a level, never across hidden gaps.
+- Workflow: develop and check locally (http.server, above), then commit + push, then `scripts/deploy.sh`.
 - View pans left/right and up/down (drag, wheel, arrow keys; image covers +60°..-60°, 70° tall on screen).
   After render the view is raised so the nearby skyline is visible (fitView); labels near edges stay on screen.
 - UI German, winter-relief style after the mockup `Lawinen-Panorama · Winter-Relief.html` (mobile first, 390x844 frames):
@@ -14,6 +18,9 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
 - Bulletin popup and hotspot filter (all listed avalanche problems: aspect + elevation, slope >= 30°)
 - User confirmed terrain rendering in a normal browser. Restyle checked by Claude in headless Chrome with the live bulletin
   (22 Dec 2026: Allgäuer Alpen Ost, level 2, Altschnee); not yet checked by the user.
+- Tiles are decoded by decodePNG (DecompressionStream), not via canvas: Firefox strict mode / private windows, Brave and
+  Safari add noise to canvas pixel reads (1 step red = 256 m), which made every slope purple in Firefox.
+  Canvas is only the fallback for browsers without DecompressionStream.
 - Claude's file preview blocks the external requests ("Failed to fetch").
 - Local LiDAR tiles in `tiles/` (z11-14, bbox 9.53,46.84,10.50,47.60 = Allgäu + Vorarlberg + Arlberg, 290 MB, 2604 tiles) + `tiles/manifest.json`; the app uses them where listed, AWS elsewhere.
   App zooms by distance: z14 < 4 km, z13 < 10 km, z12 < 20 km, z11 beyond (slopes come from 2 tile pixels;

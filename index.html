@@ -62,6 +62,8 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
 .field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink2)}
 .field select,.field input{height:44px;border:0;border-radius:12px;background:var(--tile);padding:0 12px;font-size:16px;width:100%}
 .aspects{display:flex;flex-wrap:wrap;gap:6px}
+.check{display:flex;align-items:center;gap:8px;margin-top:10px;color:var(--ink)}
+.check input{width:18px;height:18px;margin:0}
 .aspects label{display:flex;align-items:center;gap:4px;background:var(--tile);border-radius:10px;padding:8px 10px;color:var(--ink)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .warn{background:#FFF1C9;border-radius:12px;padding:10px 12px;font-size:14px}
@@ -103,6 +105,7 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
       <option value="manual">Nur Brennpunkte, selbst gewählt</option>
     </select>
   </label>
+  <label class="check"><input id="contours" type="checkbox" checked> Höhenlinien (alle 100 m, kräftiger alle 500 m)</label>
   <div id="manualOpts" hidden>
     <label class="field">Ab Höhe (m)<input id="minEl" type="number" step="100" value="1800"></label>
     <div class="field" style="margin-top:10px">Expositionen<div id="aspects" class="aspects"></div></div>
@@ -149,7 +152,7 @@ const DE={N:'N',NE:'NO',E:'O',SE:'SO',S:'S',SW:'SW',W:'W',NW:'NW'};
 const PPD=8, TOP=60, BOTTOM=-60, VIEW=70, W=360*PPD, H=(TOP-BOTTOM)*PPD, MAXD=25000, R=6371000;
 const $=id=>document.getElementById(id);
 const tiles=new Map();
-let pano, hits, peaks=[], view={az:225,el:-5}, busy=false; // default: south-west, centre 5° below the horizon
+let pano, contours, contourPts=new Map(), hits, peaks=[], view={az:225,el:-5}, busy=false; // default: south-west, centre 5° below the horizon
 const clampEl=el=>Math.max(BOTTOM+VIEW/2,Math.min(TOP-VIEW/2,el));
 const fmt=(v,d=0)=>v.toLocaleString('de-DE',{maximumFractionDigits:d,minimumFractionDigits:d});
 
@@ -178,16 +181,54 @@ function tileXY(lat,lon,z){
   return [(lon+180)/360*n, (1-Math.asinh(Math.tan(r))/Math.PI)/2*n];
 }
 const tileUrl=key=>(key in local.tiles?LOCAL:TILE)+key+'.png';
+// Decode a PNG without a canvas. Browsers with fingerprinting protection (Firefox strict mode, private windows,
+// Brave, Safari) add noise to canvas pixel reads; in terrarium encoding 1 step of red is 256 m, so every slope
+// would come out extreme. Handles 8-bit RGB/RGBA, not interlaced (our tiles and AWS); null for anything else.
+async function decodePNG(buf){
+  const b=new Uint8Array(buf), dv=new DataView(buf);
+  if(dv.getUint32(0)!==0x89504E47) return null;
+  let off=8, w, h, depth, type, interlace; const idat=[];
+  while(off+8<=b.length){
+    const len=dv.getUint32(off), name=String.fromCharCode(...b.subarray(off+4,off+8));
+    if(name==='IHDR'){ w=dv.getUint32(off+8); h=dv.getUint32(off+12); depth=b[off+16]; type=b[off+17]; interlace=b[off+20]; }
+    else if(name==='IDAT') idat.push(b.subarray(off+8,off+8+len));
+    else if(name==='IEND') break;
+    off+=12+len;
+  }
+  if(depth!==8||interlace!==0||(type!==2&&type!==6)) return null;
+  const bpp=type===2?3:4, stride=w*bpp;
+  const raw=new Uint8Array(await new Response(new Blob(idat).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+  if(raw.length<h*(stride+1)) return null;
+  const px=new Uint8Array(h*stride);
+  for(let y=0;y<h;y++){
+    const f=raw[y*(stride+1)], src=y*(stride+1)+1, row=y*stride, up=row-stride;
+    for(let i=0;i<stride;i++){
+      const a=i>=bpp?px[row+i-bpp]:0, u=y?px[up+i]:0, c=i>=bpp&&y?px[up+i-bpp]:0;
+      let v=raw[src+i];
+      if(f===1) v+=a; else if(f===2) v+=u; else if(f===3) v+=(a+u)>>1;
+      else if(f===4){ const p=a+u-c, pa=Math.abs(p-a), pb=Math.abs(p-u), pc=Math.abs(p-c); v+=pa<=pb&&pa<=pc?a:pb<=pc?u:c; }
+      px[row+i]=v&255;
+    }
+  }
+  return {w,h,bpp,px};
+}
 function loadTile(z,x,y){
   const key=`${z}/${x}/${y}`;
   if(!tiles.has(key)) tiles.set(key,(async()=>{
     const res=await fetch(tileUrl(key));
     if(!res.ok) throw new Error('Kachel '+key+': '+res.status);
-    const bmp=await createImageBitmap(await res.blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
-    const cv=new OffscreenCanvas(256,256), g=cv.getContext('2d',{willReadFrequently:true});
-    g.drawImage(bmp,0,0);
-    const p=g.getImageData(0,0,256,256).data, h=new Float32Array(65536);
-    for(let i=0;i<65536;i++) h[i]=p[4*i]*256+p[4*i+1]+p[4*i+2]/256-32768;
+    const buf=await res.arrayBuffer(), h=new Float32Array(65536);
+    const img=typeof DecompressionStream==='function'?await decodePNG(buf):null;
+    if(img&&img.w===256&&img.h===256){
+      const p=img.px, n=img.bpp;
+      for(let i=0;i<65536;i++) h[i]=p[n*i]*256+p[n*i+1]+p[n*i+2]/256-32768;
+    }else{ // old browser or unexpected PNG: canvas (exact in normal browsers)
+      const bmp=await createImageBitmap(new Blob([buf]),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
+      const cv=new OffscreenCanvas(256,256), g=cv.getContext('2d',{willReadFrequently:true});
+      g.drawImage(bmp,0,0);
+      const p=g.getImageData(0,0,256,256).data;
+      for(let i=0;i<65536;i++) h[i]=p[4*i]*256+p[4*i+1]+p[4*i+2]/256-32768;
+    }
     tiles.set(key+':d',h);
   })().catch(e=>{ tiles.delete(key); throw e; })); // allow a retry, e.g. back online
   return tiles.get(key);
@@ -457,25 +498,42 @@ function colour(t,h,d){
 
 function renderPanorama(lat,lon){
   const eye=elevBest(lat,lon,zoomFor(0)).h+10;
-  const img=new ImageData(W,H);
+  const img=new ImageData(W,H), lines=new ImageData(W,H);
+  contourPts=new Map(); // level -> Map(col -> [{row,d}]), for the labels
   hits=new Array(W);
   for(let col=0;col<W;col++){
-    const az=col/PPD; let lowest=H; hits[col]=[];
+    const az=col/PPD; let lowest=H, prev=NaN; hits[col]=[]; // prev: height of the last visible sample
     for(let d=8;d<MAXD;d+=Math.max(3,d*.004)){ // fine steps (half a screen pixel), or terrain turns into blocks and thin ridges get skipped
       const [la,lo]=move(lat,lon,az,d), {h,z}=elevBest(la,lo,zoomFor(d));
       if(z<0) continue; // no data at all: leave a gap, reported as missing tiles
       const drop=d*d/(2*R)*.87;
       const ang=Math.atan((h-drop-eye)/d)*180/Math.PI;
       const row=Math.max(0,Math.round((TOP-ang)*PPD));
-      if(!(row<lowest)) continue;
+      if(!(row<lowest)){ if(row>lowest+1) prev=NaN; continue; } // hidden behind nearer terrain: no contour across the gap
       const t=terrain(la,lo,z);
       if(!Number.isFinite(t.slope)) continue; // slope unknown (tile edge): never draw it as uncoloured, i.e. "safe"
       const c=colour(t,h,d);
       for(let y=row;y<lowest;y++) img.data.set([c[0],c[1],c[2],255],(y*W+col)*4);
+      // contour line where the visible surface crosses a 100 m level; 100 m lines fade out from 6 to 12 km
+      // (they get too dense to read), 500 m lines stay
+      if(Number.isFinite(prev)&&lowest<H&&Math.floor(h/100)!==Math.floor(prev/100)){
+        const major=Math.floor(h/500)!==Math.floor(prev/500);
+        const a=major?.6:.4*Math.min(1,Math.max(0,(12000-d)/6000));
+        if(a>0){
+          lines.data.set([16,36,58,Math.round(a*255)],((lowest-1)*W+col)*4);
+          const top=Math.max(h,prev), level=major?Math.floor(top/500)*500:Math.floor(top/100)*100;
+          if(!contourPts.has(level)) contourPts.set(level,new Map());
+          const byCol=contourPts.get(level); if(!byCol.has(col)) byCol.set(col,[]);
+          byCol.get(col).push({row:lowest-1,d});
+        }
+      }
+      prev=h;
       hits[col].push({top:row,bottom:lowest,h,d,la,lo,z,...t});
       lowest=row;
     }
   }
+  contours=new OffscreenCanvas(W,H);
+  contours.getContext('2d').putImageData(lines,0,0);
   pano=new OffscreenCanvas(W,H);
   pano.getContext('2d').putImageData(img,0,0);
 }
@@ -546,7 +604,10 @@ function draw(){
   if(!pano) return;
   const s=scale(), span=w/s, left=view.az*PPD-span/2;
   // +1 px overlap hides the hairline where the 360° image wraps
-  for(let x=((-left%W)+W)%W-W; x<span; x+=W) g.drawImage(pano,0,offY(),W,VIEW*PPD,x*s,0,W*s+1,h);
+  for(let x=((-left%W)+W)%W-W; x<span; x+=W){
+    g.drawImage(pano,0,offY(),W,VIEW*PPD,x*s,0,W*s+1,h);
+    if(contours&&$('contours').checked) g.drawImage(contours,0,offY(),W,VIEW*PPD,x*s,0,W*s+1,h);
+  }
   g.font='600 13px system-ui,sans-serif'; g.textAlign='center'; g.lineJoin='round';
   const used=[];
   for(const p of peaks){
@@ -566,6 +627,38 @@ function draw(){
     g.beginPath(); g.moveTo(x,y); g.lineTo(x,y+dir*30); g.stroke();
     g.strokeStyle='rgba(255,255,255,.75)'; g.lineWidth=3; g.strokeText(label,lx,ly);
     g.fillStyle='#10243A'; g.fillText(label,lx,ly);
+  }
+  if(contours&&$('contours').checked) labelContours(s,w,h,left,used);
+}
+// height labels on the contour lines: 500 m lines everywhere, 100 m lines within 6 km (where they are fully drawn).
+// Only where the line runs fairly flat for a few pixels (a real line, not a stray crossing), at most one label
+// per height 1 label on a phone (leftmost), 3 on wider screens a third of the width apart, never over a peak label or another height label.
+function labelContours(s,w,h,left,used){
+  g.font='600 11px system-ui,sans-serif'; g.textAlign='center';
+  const levels=[...contourPts.keys()].sort((a,b)=>(b%500===0)-(a%500===0)||b-a); // 500 m lines first
+  const firstCol=Math.floor(left), cols=Math.ceil(w/s);
+  for(const level of levels){
+    const major=level%500===0, byCol=contourPts.get(level), label=fmt(level);
+    const half=g.measureText(label).width/2+4;
+    // per height on screen: phone 1 label, the leftmost place that fits; wider screens up to 3, a third of the width apart
+    let lastX=-Infinity, count=0; const gap=Math.max(major?160:240,w/3), max=w<600?1:3;
+    for(let i=0;i<cols&&count<max;i+=2){
+      const col=((firstCol+i)%W+W)%W, pts=byCol.get(col); if(!pts) continue;
+      const x=i*s; if(x-lastX<gap||x<half||x>w-half) continue;
+      for(const p of pts){
+        if(!major&&p.d>6000) continue;
+        const y=(p.row-offY())*s; if(y<84||y>h-150) continue; // not under the top bar or the bottom panel
+        // the same line a few columns left and right, at about the same height
+        const near=c=>(byCol.get(((col+c)%W+W)%W)||[]).some(q=>Math.abs(q.row-p.row)<=3);
+        if(!near(-4)||!near(4)) continue;
+        const ly=y+4;
+        if(used.some(u=>x-half<u.r&&x+half>u.l&&Math.abs(ly-u.y)<16)) continue;
+        used.push({l:x-half,r:x+half,y:ly}); lastX=x; count++;
+        g.strokeStyle='rgba(255,255,255,.85)'; g.lineWidth=3; g.strokeText(label,x,ly);
+        g.fillStyle=major?'#10243A':'#4A5A6C'; g.fillText(label,x,ly);
+        break;
+      }
+    }
   }
 }
 
@@ -638,6 +731,8 @@ $('go').onclick=()=>{ $('settings').close(); run(); };
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 const rerender=()=>{ $('manualOpts').hidden=$('mode').value!=='manual'; if(hits){renderPanorama(+$('lat').value,+$('lon').value);draw()} };
 for(const el of [$('mode'),$('minEl'),...document.querySelectorAll('#aspects input')]) el.onchange=rerender;
+$('contours').checked=load('contours')!==false;
+$('contours').onchange=()=>{ save('contours',$('contours').checked); draw(); };
 // ---- offline (PWA) ----
 const swReady='serviceWorker' in navigator
   ? navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).catch(e=>{ console.warn('no service worker',e); return null; })
