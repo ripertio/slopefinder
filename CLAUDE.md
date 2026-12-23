@@ -44,6 +44,14 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
   Limits: one bulletin region (the viewer's) for the whole panorama; no intermediate levels (a0026); no forest; point
   aspect instead of the slope's aspect share; no spontaneous avalanches; far away coarse tiles smooth the slope.
   Rocky summit areas come out ungünstig because the steepest spot within 20 m is often > 45°.
+- Layer 'SLABS-Risiko' (#ratingS, layer key 'slabs', functions slabs/msa40/pctSlopeTile; 23 Dec 2026): own implementation of
+  Degraeuwe et al. 2024 (CRST 221, 104169, CC BY 4.0; PDF in data/, gitignored). logit = K + s1(MSA40) + ln4.3*DL + s2(DCE) + ln3.4*AOF.
+  s1/s2 are only published as plots: nodes from Table 1 + Fig. 2, monotone cubic, held above 45° / 960 m. Limits from Fig. 3:
+  elevated RR >= 2.52, high RR >= 6.73 (RR = ratio to average risk); K calibrated on Fig. 3 (DL1, AOF1, deep inside -> 40°);
+  all 8 panels of Fig. 3 reproduce within ~1° / ~30 m (check script was in the scratchpad). Display 0..3 on log scale
+  (1 = 2.52, 2 = 6.73), white below 0 (RR < 0.94). Simplified: MSA40 = 85th percentile in a 70 m square (paper: relevant
+  slope area following folds), AOF = point aspect 0/1, per problem DCE/AOF, most critical problem counts; level 1 without
+  core zone uses the paper's default (W-N-SE above 2000 m). The wiki's newer formula (msa70, ele term, C0-C3) has no numbers.
 - Contour lines (Höhenlinien): 100 m (fade out 6-12 km), 500 m darker; separate layer over the panorama,
   switch in the layers popover (localStorage 'contours').
   Height labels on the lines (labelContours): 500 m everywhere, 100 m within 6 km, only on flat-ish runs, no overlaps, per height 1 on a phone (leftmost), up to 3 on wide screens. Drawn only where the visible surface crosses a level, never across hidden gaps.

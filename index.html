@@ -132,6 +132,7 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
   <label class="layer"><span class="sw" style="background:linear-gradient(to right,var(--c30) 25%,var(--c35) 25% 50%,var(--c40) 50% 75%,var(--c45) 75%)"></span><span class="name">Hangneigung</span><input id="slopes" type="checkbox" checked></label>
   <label class="layer"><span class="sw rampSw"></span><span class="name">Günstig / ungünstig<small>Erfahrene · Munter</small></span><input id="rating" type="checkbox"></label>
   <label class="layer"><span class="sw rampSw"></span><span class="name">Günstig / ungünstig<small>Einsteiger · 5° strenger</small></span><input id="ratingB" type="checkbox"></label>
+  <label class="layer"><span class="sw rampSw"></span><span class="name">SLABS-Risiko<small>Modell von Skitourenguru/SLF</small></span><input id="ratingS" type="checkbox"></label>
   <label class="layer"><span class="sw"><svg viewBox="0 0 34 22" width="34" height="22" fill="none" stroke="#10243A"><path d="M-2 17c8-6 14 2 22-3s10-6 16-5" stroke-width="1.8" opacity=".6"/><path d="M-2 11c7-5 13 1 20-3s11-5 18-4" stroke-width="1" opacity=".4"/><path d="M-2 5c7-4 12 1 19-2s12-4 19-3" stroke-width="1" opacity=".4"/></svg></span><span class="name">Höhenlinien</span><input id="contours" type="checkbox" checked></label>
 </div>
 <div id="status" class="status" hidden></div>
@@ -188,6 +189,11 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
     <p>Höhendaten: Allgäu, Vorarlberg und Arlberg 10–20 m LiDAR, sonst gröber. Hänge können steiler sein als dargestellt.</p>
     <p>Nicht berücksichtigt: Auslaufzonen, lokale Triebschneeansammlungen, Schneedeckenaufbau.</p>
     <p>Waldgrenze angenommen mit 1600 m (Untergrenze) bzw. 1900 m (Obergrenze).</p>
+    <p>SLABS-Risiko: eigene Umsetzung des Modells aus B. Degraeuwe, G. Schmudlach, K. Winkler, J. Köhler (2024):
+      <a href="https://doi.org/10.1016/j.coldregions.2024.104169" target="_blank" rel="noopener">SLABS: An improved probabilistic method to assess the avalanche risk on backcountry ski tours</a>,
+      Cold Regions Science and Technology 221, 104169, CC BY 4.0. Die Glättungskurven sind im Paper nur als Grafik und Tabelle (5°- und 500-m-Schritte) angegeben
+      und hier daraus rekonstruiert; Grenzen erhöht/hoch beim 2,52- bzw. 6,73-fachen Durchschnittsrisiko (Abb. 3). Vereinfacht: Hangbereich als 70-m-Quadrat statt
+      Geländeform, Exposition des Punkts statt Anteil der Expositionen im Hang. Trainiert mit Schweizer Unfällen und Lageberichten bis Stufe 4. Nicht das Verfahren auf skitourenguru.ch (dort für Routen und mit weiteren Anpassungen).</p>
     <p>Günstig / ungünstig: eigene Umsetzung der im <a href="https://wiki.skitourenguru.com/de/articles/a0004.html" target="_blank" rel="noopener">Skitourenguru-Wiki</a>
       beschriebenen Regeln (Grafische Reduktionsmethode mit Munter-Grenzen für Erfahrene bzw. 5° strengeren SLF-Einsteiger-Grenzen, Kernzone mit Ein-Stufen-Regel), flächig, nicht für Routen.
       Steilste Stelle im Umkreis von 20 m (Stufe 1–2), 70 m (3) bzw. 100 m (4). Ein Lagebericht für das ganze Panorama,
@@ -657,15 +663,78 @@ function rate(la,lo,z,h,aspect,beginner){
   const cls=msa<cut?0:risk>=2?3:risk>=1?2:1;
   return {cls,risk,L,m,r,msa,limit,cut,beginner};
 }
-// steepest slope within r metres, per tile and radius (square window, a little larger than the circle)
-const tileLat=(z,y)=>Math.atan(Math.sinh(Math.PI*(1-2*y/2**z)))*180/Math.PI;
-function maxSlope(la,lo,z,r){
-  const [tx,ty]=tileXY(la,lo,z), X=Math.floor(tx), Y=Math.floor(ty), key=`${z}/${X}/${Y}:m${r}`;
-  let g=tiles.get(key); if(!g){ g=maxSlopeTile(z,X,Y,r); tiles.set(key,g); }
+function ratingText(rt){
+  if(rt.slabs) return `SLABS ${rt.cls?`${RATING_NAME[rt.cls]} (${fmt(Math.max(0,rt.risk),1)} von 3)`:'gering'}: ${fmt(rt.rr,rt.rr<1?2:1)}× Durchschnittsrisiko, Stufe ${rt.dl}, Hangneigung (85 % im Umkreis von 40 m) ${Math.round(rt.msa)}°, ${rt.dce>=960?'tief in':rt.dce>=0?`${Math.round(rt.dce)} m in`:`${Math.round(-rt.dce)} m außerhalb`} der kritischen Höhe, Exposition ${rt.aof?'kritisch':'nicht kritisch'}`;
+  return `${rt.cls?RATING_NAME[rt.cls]:`unter ${rt.cut}°`}${rt.cls?` (${fmt(rt.risk,1)} von 3)`:''}: Stufe ${fmt(rt.L,1)}${rt.m<.5?' (außerhalb Kernzone)':''}, steilste Stelle im Umkreis von ${rt.r} m ${Math.round(rt.msa)}°, Grenze ${fmt(rt.limit,1)}° (${rt.beginner?'Einsteiger':'Erfahrene'})`;
+}
+// ---- SLABS (Degraeuwe, Schmudlach, Winkler, Köhler 2024, Cold Regions Sci. Technol. 221, 104169, CC BY 4.0) ----
+// logit(p) = b0 + s1(MSA40) + b1*DL + s2(DCE) + b2*AOF. b1 = ln 4.3 and b2 = ln 3.4 from Table 1; the smoothers s1, s2
+// are not published as numbers: nodes from Table 1 (5° / 500 m steps) and Fig. 2, monotone cubic in between,
+// held at the maximum above 45° / 960 m as the paper does. Shown as risk ratio to the average risk (RR); limits from
+// Fig. 3: elevated from RR 2.52, high from RR 6.73. The offset K is set so that DL 1, inside the critical aspects,
+// deep inside the critical elevation turns elevated at MSA40 = 40° (Fig. 3); with it all eight panels of Fig. 3
+// come out within ~1° and ~30 m.
+function pchip(xs,ys){
+  const n=xs.length, h=[], d=[], m=new Array(n);
+  for(let i=0;i<n-1;i++){ h[i]=xs[i+1]-xs[i]; d[i]=(ys[i+1]-ys[i])/h[i]; }
+  m[0]=d[0]; m[n-1]=d[n-2];
+  for(let i=1;i<n-1;i++){ if(d[i-1]*d[i]<=0) m[i]=0; else { const w1=2*h[i]+h[i-1], w2=h[i]+2*h[i-1]; m[i]=(w1+w2)/(w1/d[i-1]+w2/d[i]); } }
+  return x=>{
+    if(x<=xs[0]) return ys[0]; if(x>=xs[n-1]) return ys[n-1];
+    let i=0; while(x>xs[i+1]) i++;
+    const t=(x-xs[i])/h[i], t2=t*t, t3=t2*t;
+    return (2*t3-3*t2+1)*ys[i]+(t3-2*t2+t)*h[i]*m[i]+(-2*t3+3*t2)*ys[i+1]+(t3-t2)*h[i]*m[i+1];
+  };
+}
+const SL_S1=pchip([0,10,15,20,25,30,35,40,45],[-12.05,-12.05,-11.85,-11.10,-10.03,-8.84,-7.25,-6.09,-5.75]);
+const SL_S2=pchip([-1000,-750,-500,-250,0,250,500,750,960],[-12.1,-11.05,-10.22,-9.33,-8.55,-7.95,-7.56,-7.47,-7.46]); // below -1000 m held (no data)
+const SL_B1=Math.log(4.3), SL_B2=Math.log(3.4), SL_K=Math.log(2.52)-(SL_S1(40)+SL_S2(960)+SL_B1+SL_B2);
+const SL_LO=Math.log(2.52), SL_STEP=Math.log(6.73/2.52);
+// level 1 without a core zone: the paper's risk-based default (W over N to SE, above 2000 m)
+const SL_L1={aspects:['W','NW','N','NE','E','SE'],elevation:{lowerBound:'2000'}};
+function slabs(la,lo,z,h,aspect){
+  const b=bulletin.b, dl=levelAt(b,h);
+  if(!dl) return null; // no level given: all steep slopes
+  let ps=coreProblems(b); if(!ps.length&&dl===1) ps=[SL_L1];
+  const a=aspectName(aspect);
+  // core zone per problem: depth inside the critical elevation (DCE) and critical aspect (AOF, here the point's own
+  // aspect instead of the share of aspects in the slope area); several problems: the most critical one
+  let best=-Infinity, dce=960, aof=1;
+  if(!ps.length) best=SL_S2(960)+SL_B2; // a level but no core zone: everything counts as inside
+  for(const p of ps){
+    const plo=bound(p.elevation?.lowerBound,'lower'), phi=bound(p.elevation?.upperBound,'upper');
+    const e=Math.min(plo===null?Infinity:h-plo, phi===null?Infinity:phi-h), f=!p.aspects?.length||p.aspects.includes(a)?1:0;
+    const v=SL_S2(Math.min(e,960))+SL_B2*f;
+    if(v>best){ best=v; dce=e; aof=f; }
+  }
+  const msa=msa40(la,lo,z), rr=Math.exp(SL_K+SL_S1(msa)+SL_B1*dl+best), risk=1+(Math.log(rr)-SL_LO)/SL_STEP;
+  // 0..3 on a log scale: 1 = elevated (RR 2.52), 2 = high (RR 6.73); white below 0 (RR < 0.94, below average)
+  return {slabs:true,cls:risk<0?0:risk<1?1:risk<2?2:3,risk:Math.min(3,risk),rr,dl,msa,dce,aof};
+}
+// MSA40: 85th percentile of the slope in the relevant slope area (control radius 40 m). The paper's area follows
+// terrain folds; here a square of the same area as a 40 m circle (70 m side)
+function msa40(la,lo,z){
+  const [tx,ty]=tileXY(la,lo,z), X=Math.floor(tx), Y=Math.floor(ty), key=`${z}/${X}/${Y}:p40`;
+  let g=tiles.get(key); if(!g){ g=pctSlopeTile(z,X,Y,35,.85); tiles.set(key,g); }
   return g[Math.min(255,Math.floor((ty-Y)*256))*256+Math.min(255,Math.floor((tx-X)*256))];
 }
-function maxSlopeTile(z,X,Y,r){
-  const mpp=40075016*Math.cos(tileLat(z,Y+.5)*Math.PI/180)/(256*2**z), P=Math.round(r/mpp), N=256+2*P; // radius in pixels; 0 = the pixel's own slope (coarse tiles far away)
+function pctSlopeTile(z,X,Y,half,q){
+  const {s,N,P}=slopeGrid(z,X,Y,half), w=2*P+1, k=Math.ceil(q*w*w), out=new Float32Array(65536), hist=new Int32Array(91);
+  const bin=v=>Math.min(90,Math.floor(v));
+  for(let j=0;j<256;j++){
+    hist.fill(0);
+    for(let jj=0;jj<w;jj++) for(let ii=0;ii<w;ii++) hist[bin(s[(j+jj)*N+ii])]++;
+    for(let i=0;i<256;i++){
+      if(i){ for(let jj=0;jj<w;jj++){ const o=(j+jj)*N+i; hist[bin(s[o-1])]--; hist[bin(s[o+w-1])]++; } }
+      let c=0, b=0; while(c+hist[b]<k){ c+=hist[b]; b++; }
+      out[j*256+i]=b+(k-c-.5)/hist[b]; // inside the 1° bin
+    }
+  }
+  return out;
+}
+// slope grid of a tile with a border of P pixels (half-width in metres) from the neighbour tiles
+function slopeGrid(z,X,Y,r){
+  const mpp=40075016*Math.cos(tileLat(z,Y+.5)*Math.PI/180)/(256*2**z), P=Math.round(r/mpp), N=256+2*P; // 0 = the pixel's own slope (coarse tiles far away)
   const nb=[]; for(let j=-1;j<=1;j++) for(let i=-1;i<=1;i++) nb.push(tiles.get(`${z}/${X+i}/${Y+j}:d`));
   const hAt=(gx,gy)=>{ const d=nb[((gy>>8)-Y+1)*3+(gx>>8)-X+1]; return d?d[(gy&255)*256+(gx&255)]:NaN; };
   const s=new Float32Array(N*N), x0=X*256-P, y0=Y*256-P;
@@ -674,7 +743,17 @@ function maxSlopeTile(z,X,Y,r){
     const dx=(hAt(gx+1,gy)-hAt(gx-1,gy))/(2*mpp), dy=(hAt(gx,gy+1)-hAt(gx,gy-1))/(2*mpp);
     const v=Math.atan(Math.hypot(dx,dy))*57.29578; s[j*N+i]=v===v?v:0; // missing neighbour tile: ignored
   }
-  const w=2*P+1, tmp=new Float32Array(N*256), out=new Float32Array(65536);
+  return {s,N,P};
+}
+// steepest slope within r metres, per tile and radius (square window, a little larger than the circle)
+const tileLat=(z,y)=>Math.atan(Math.sinh(Math.PI*(1-2*y/2**z)))*180/Math.PI;
+function maxSlope(la,lo,z,r){
+  const [tx,ty]=tileXY(la,lo,z), X=Math.floor(tx), Y=Math.floor(ty), key=`${z}/${X}/${Y}:m${r}`;
+  let g=tiles.get(key); if(!g){ g=maxSlopeTile(z,X,Y,r); tiles.set(key,g); }
+  return g[Math.min(255,Math.floor((ty-Y)*256))*256+Math.min(255,Math.floor((tx-X)*256))];
+}
+function maxSlopeTile(z,X,Y,r){
+  const {s,N,P}=slopeGrid(z,X,Y,r), w=2*P+1, tmp=new Float32Array(N*256), out=new Float32Array(65536);
   for(let j=0;j<N;j++) for(let i=0;i<256;i++){ let mx=0; const o=j*N+i; for(let k=0;k<w;k++){ const v=s[o+k]; if(v>mx) mx=v; } tmp[j*256+i]=mx; }
   for(let j=0;j<256;j++) for(let i=0;i<256;i++){ let mx=0; for(let k=0;k<w;k++){ const v=tmp[(j+k)*256+i]; if(v>mx) mx=v; } out[j*256+i]=mx; }
   return out;
@@ -749,7 +828,7 @@ function paint(){
   const put=(a,o,c)=>{ a[o]=c[0]; a[o+1]=c[1]; a[o+2]=c[2]; a[o+3]=255; };
   for(let col=0;col<W;col++) for(const s of hits[col]){
     // günstig/ungünstig needs a valid bulletin; without one the layer shows all steep slopes
-    s.rt=rb?rate(s.la,s.lo,s.z,s.h,s.aspect,beginner):null;
+    s.rt=!rb?null:variant==='slabs'?slabs(s.la,s.lo,s.z,s.h,s.aspect):rate(s.la,s.lo,s.z,s.h,s.aspect,beginner);
     const [c,p,q]=colour(s,s.h,s.d,s.rt,!!variant,wanted);
     for(let y=s.top;y<s.bottom;y++){ const o=(y*W+col)*4; put(img.data,o,c); put(bare.data,o,p); if(q) put(rateImg.data,o,q); }
   }
@@ -909,7 +988,7 @@ cv.onpointerup=e=>{
   const h=hits[col].find(q=>row>=q.top&&row<q.bottom);
   $('info').hidden=false;
   $('info').textContent=h?`${fmt(Math.round(h.h))} m · ${Math.round(h.slope)}° · Exposition ${DE[aspectName(h.aspect)]} · ${fmt(h.d/1000,1)} km entfernt · ${sourceNote(h.la,h.lo,h.z)}`
-    +(h.rt&&ratingVariant()?` · ${h.rt.cls?RATING_NAME[h.rt.cls]:`unter ${h.rt.cut}°`}${h.rt.cls?` (${fmt(h.rt.risk,1)} von 3)`:''}: Stufe ${fmt(h.rt.L,1)}${h.rt.m<.5?' (außerhalb Kernzone)':''}, steilste Stelle im Umkreis von ${h.rt.r} m ${Math.round(h.rt.msa)}°, Grenze ${fmt(h.rt.limit,1)}° (${h.rt.beginner?'Einsteiger':'Erfahrene'})`:''):'Himmel';
+    +(h.rt&&ratingVariant()?` · ${ratingText(h.rt)}`:''):'Himmel';
   infoAt=h?[h.la,h.lo]:null;
   $('info').classList.toggle('go',!!h);
   if(h) el('span','Hierhin stellen ›',$('info'),'gohint');
@@ -1002,9 +1081,9 @@ function updateLegend(){
 const rerender=()=>{ updateLegend(); $('manualOpts').hidden=$('mode').value!=='manual'; if(hits){paint();draw()} };
 for(const el of [$('mode'),$('minEl'),...document.querySelectorAll('#aspects input')]) el.onchange=rerender;
 // colour layers: slope steepness, günstig/ungünstig for experienced users or for beginners. All colour the
-// terrain, so at most one is on; none shows the bare relief. localStorage 'layer': 'slopes' | 'expert' | 'beginner' | 'none'
-const COLOUR_LAYERS={slopes:'slopes',expert:'rating',beginner:'ratingB'};
-function ratingVariant(){ return $('rating').checked?'expert':$('ratingB').checked?'beginner':null; }
+// terrain, so at most one is on; none shows the bare relief. localStorage 'layer': 'slopes' | 'expert' | 'beginner' | 'slabs' | 'none'
+const COLOUR_LAYERS={slopes:'slopes',expert:'rating',beginner:'ratingB',slabs:'ratingS'};
+function ratingVariant(){ return $('rating').checked?'expert':$('ratingB').checked?'beginner':$('ratingS').checked?'slabs':null; }
 function setLayer(name){
   for(const [k,id] of Object.entries(COLOUR_LAYERS)) $(id).checked=k===name;
   save('layer',name||'none');

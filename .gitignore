@@ -9,3 +9,4 @@ tiles/
 # local, not shared: deploy target and server notes
 scripts/deploy.local
 CLAUDE.local.md
+data/*.pdf
