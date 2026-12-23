@@ -6,11 +6,13 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
 ## State (22 Dec 2026)
 - `index.html`: single file, no build step. Run: `python3 -m http.server 8000 --bind 127.0.0.1`, open http://localhost:8000
 - Ray-cast panorama, slope classes 30/35/40/45°, peak names, tap for slope/aspect/elevation
-- Slope layer switch in ⚙ ('Hangneigung einfärben', localStorage 'slopes'): renderer keeps two images (pano, relief).
+- Layers button (icons/ui/layers.svg, below ⚙ and locate) opens a popover with switches Hangneigung / Günstig / ungünstig /
+  Höhenlinien (user, 23 Dec 2026: layers not in ⚙); tap elsewhere or Esc closes it. ⚙ keeps 'Hangneigung zeigt' (which slopes).
+- Slope layer switch (#slopes, localStorage 'slopes'): renderer keeps two images (pano, relief).
   Switched off, the legend is hidden (user decision 22 Dec 2026: no warning banner). The choice survives reloads.
 - All icons are files in icons/ui (in the SW shell list; bump VERSION when adding one): settings.svg (three dots, the
   '⚙ sheet' in these notes), locate.svg (crosshair), collapse.svg, and templates the app fills in by id:
-  aspect-rose.svg (petal ids N..NW), elevation.svg (#band, #line1/#line2), compass.svg (#view wedge, #needle).
+  aspect-rose.svg (petal ids N..NW), elevation.svg (#band, #line1/#line2), compass.svg (#view wedge, #needle), layers.svg.
   No 'Panorama berechnen' button: closing the settings sheet recalculates if lat/lon changed.
 - Tap info card ('Hierhin stellen ›'): moves the viewpoint to the tapped spot (lat/lon fields) and recalculates, same direction.
 - Direction: compass at the bottom (rose, blue wedge = horizontal field of view, 'SW 225°'); the ◀ ▶ bar is gone,
@@ -22,7 +24,7 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
   Problem pictograms: EAWS colour SVGs (avalanches.org/downloads, user downloaded; no licence text found, credited in
   Grenzen & Quellen) in icons/problems/<problemType>.svg. 7 of 8 types; favourable_situation has none (name shown).
   The two optional-set files (cornices, no_distinct) got viewBox="0 0 600 600" added, else they crop at 40 px.
-- Layer 'Günstig / ungünstig' (checkbox #rating in ⚙ next to 'Hangneigung einfärben', localStorage 'rating'; user wanted
+- Layer 'Günstig / ungünstig' (switch #rating in the layers popover, localStorage 'rating'; user wanted
   it as a layer, 22 Dec 2026; the two colour layers exclude each other, both off = relief; the rating image 'rated' is only
   computed while the layer is on. Functions rate/levelAt/coreMembership/maxSlope): own
   implementation of published Skitourenguru wiki rules (a0004 GRM, a0023 Kernzone, a0055), area-wide, not for routes.
@@ -31,6 +33,11 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
   only if alone, with per-problem levels only the highest. Steepest slope in a square window: 20 m (levels 1-2),
   70 m (3), 100 m (4-5); computed per tile and radius, cached in tiles as '<key>:m<r>'. Munter limits: 50° - 5° x level;
   ungünstig >= limit, grenzwertig within 5° below, günstig below, nothing where the window stays < 30°.
+  Two layers (user, 23 Dec 2026): 'Erfahrene' (#rating, Munter) and 'Einsteiger' (#ratingB, SLF beginner limits from a0004,
+  5° stricter: 40/35/30/25°; white cut-off min(30°, limit)). Colour layers exclude each other: localStorage 'layer' =
+  slopes|expert|beginner|none (setLayer, ratingVariant).
+  renderPanorama ray-casts into hits + contours, then paint() colours hits into pano/relief/rated; layer and filter
+  changes only call paint() (~0.2 s plain, ~0.45 s with rating) instead of re-casting (~2.3 s). Still the GRM rules, NOT SLABS (SLABS coefficients not available).
   Shown as a continuous risk 0..3 (user, 23 Dec 2026): risk=(msa-(limit-10))/5, so 1 = 5° below the limit, 2 = limit,
   3 = 5° above; colour ramp RAMP/rampRGB green (0-1), orange (1-2), red (2-3); legend is a gradient bar with 0-3.
   Without a valid bulletin this layer shows all steep slopes (slope classes). Render ~3 s instead of ~2.7 s.
@@ -38,7 +45,7 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
   aspect instead of the slope's aspect share; no spontaneous avalanches; far away coarse tiles smooth the slope.
   Rocky summit areas come out ungünstig because the steepest spot within 20 m is often > 45°.
 - Contour lines (Höhenlinien): 100 m (fade out 6-12 km), 500 m darker; separate layer over the panorama,
-  toggle in ⚙ (localStorage 'contours').
+  switch in the layers popover (localStorage 'contours').
   Height labels on the lines (labelContours): 500 m everywhere, 100 m within 6 km, only on flat-ish runs, no overlaps, per height 1 on a phone (leftmost), up to 3 on wide screens. Drawn only where the visible surface crosses a level, never across hidden gaps.
 - Workflow: develop and check locally (http.server, above), then commit + push, then `scripts/deploy.sh`.
 - View pans left/right and up/down (drag, wheel, arrow keys; image covers +60°..-60°, 70° tall on screen).

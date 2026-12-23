@@ -34,7 +34,20 @@ canvas:active{cursor:grabbing}
 .syms .more{font-size:12px;font-weight:600;color:var(--ink2)}
 .lvl{flex:none;width:24px;height:24px;border-radius:6px;font-weight:700;line-height:24px;text-align:center;background:#D5DFEB}
 .round{flex:none;width:44px;height:44px;border:0;border-radius:22px;background:#fff;font-size:22px;line-height:44px;padding:0;box-shadow:0 1px 4px #10243a26}
-.btns{display:flex;gap:8px}
+.btns{display:flex;flex-wrap:wrap;justify-content:flex-end;align-content:flex-start;gap:8px;width:96px;flex:none} /* layers button wraps to a second row */
+.round[aria-expanded="true"]{background:var(--ink)}
+.round[aria-expanded="true"] .ico{filter:invert(1)}
+.layers{position:fixed;right:16px;width:min(280px,calc(100% - 32px));padding:6px;z-index:5;display:flex;flex-direction:column}
+.layers[hidden]{display:none}
+.layer{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;cursor:pointer;color:var(--ink)}
+.layer:active{background:var(--tile)}
+.layer .sw{width:34px;height:22px;border-radius:6px;flex:none;background:var(--tile);overflow:hidden}
+.layer .name{flex:1;line-height:1.2}
+.layer small{display:block;font-size:12px;color:var(--ink2)}
+.layer input{appearance:none;-webkit-appearance:none;width:38px;height:22px;border-radius:11px;background:#C9D3DE;margin:0;position:relative;flex:none;transition:background .15s}
+.layer input::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:9px;background:#fff;box-shadow:0 1px 2px #10243a40;transition:left .15s}
+.layer input:checked{background:var(--ink)}
+.layer input:checked::after{left:18px}
 .round{display:flex;align-items:center;justify-content:center;color:var(--ink)}
 .ico{width:22px;height:22px;display:block} /* icons/ui/*.svg */
 .status{position:fixed;top:calc(max(16px,env(safe-area-inset-top)) + 56px);left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);background:#fffe;border-radius:14px;padding:6px 12px;font-size:13px;text-align:center}
@@ -112,7 +125,14 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
   <div class="btns">
     <button id="settingsBtn" class="round" aria-label="Einstellungen"><img class="ico" src="icons/ui/settings.svg" alt=""></button>
     <button id="gps" class="round" aria-label="Meine Position"><img class="ico" src="icons/ui/locate.svg" alt=""></button>
+    <button id="layersBtn" class="round" aria-label="Ebenen" aria-expanded="false" aria-controls="layers"><img class="ico" src="icons/ui/layers.svg" alt=""></button>
   </div>
+</div>
+<div id="layers" class="card layers" role="group" aria-label="Ebenen" hidden>
+  <label class="layer"><span class="sw" style="background:linear-gradient(to right,var(--c30) 25%,var(--c35) 25% 50%,var(--c40) 50% 75%,var(--c45) 75%)"></span><span class="name">Hangneigung</span><input id="slopes" type="checkbox" checked></label>
+  <label class="layer"><span class="sw rampSw"></span><span class="name">Günstig / ungünstig<small>Erfahrene · Munter</small></span><input id="rating" type="checkbox"></label>
+  <label class="layer"><span class="sw rampSw"></span><span class="name">Günstig / ungünstig<small>Einsteiger · 5° strenger</small></span><input id="ratingB" type="checkbox"></label>
+  <label class="layer"><span class="sw"><svg viewBox="0 0 34 22" width="34" height="22" fill="none" stroke="#10243A"><path d="M-2 17c8-6 14 2 22-3s10-6 16-5" stroke-width="1.8" opacity=".6"/><path d="M-2 11c7-5 13 1 20-3s11-5 18-4" stroke-width="1" opacity=".4"/><path d="M-2 5c7-4 12 1 19-2s12-4 19-3" stroke-width="1" opacity=".4"/></svg></span><span class="name">Höhenlinien</span><input id="contours" type="checkbox" checked></label>
 </div>
 <div id="status" class="status" hidden></div>
 
@@ -133,17 +153,14 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
 <dialog id="settings" class="sheet" tabindex="-1">
   <button class="collapse" data-close aria-label="Einklappen"><img src="icons/ui/collapse.svg" width="14" height="14" alt=""></button>
   <div class="label">Einstellungen</div>
-  <label class="field">Ansicht
+  <label class="field">Hangneigung zeigt
     <select id="mode">
       <option value="slope">Alle Steilhänge nach Neigung</option>
       <option value="bulletin">Nur Brennpunkte laut Lagebericht</option>
       <option value="manual">Nur Brennpunkte, selbst gewählt</option>
     </select>
   </label>
-  <label class="check"><input id="slopes" type="checkbox" checked> Hangneigung einfärben</label>
-  <label class="check"><input id="rating" type="checkbox"> Günstig / ungünstig (Lagebericht + Neigung)</label>
   <label class="check"><input id="bullOnStart" type="checkbox"> Lagebericht beim Start öffnen</label>
-  <label class="check"><input id="contours" type="checkbox" checked> Höhenlinien (alle 100 m, kräftiger alle 500 m)</label>
   <div id="manualOpts" hidden>
     <label class="field">Ab Höhe (m)<input id="minEl" type="number" step="100" value="1800"></label>
     <div class="field" style="margin-top:10px">Expositionen<div id="aspects" class="aspects"></div></div>
@@ -172,7 +189,7 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
     <p>Nicht berücksichtigt: Auslaufzonen, lokale Triebschneeansammlungen, Schneedeckenaufbau.</p>
     <p>Waldgrenze angenommen mit 1600 m (Untergrenze) bzw. 1900 m (Obergrenze).</p>
     <p>Günstig / ungünstig: eigene Umsetzung der im <a href="https://wiki.skitourenguru.com/de/articles/a0004.html" target="_blank" rel="noopener">Skitourenguru-Wiki</a>
-      beschriebenen Regeln (Grafische Reduktionsmethode mit Munter-Grenzen, Kernzone mit Ein-Stufen-Regel), flächig, nicht für Routen.
+      beschriebenen Regeln (Grafische Reduktionsmethode mit Munter-Grenzen für Erfahrene bzw. 5° strengeren SLF-Einsteiger-Grenzen, Kernzone mit Ein-Stufen-Regel), flächig, nicht für Routen.
       Steilste Stelle im Umkreis von 20 m (Stufe 1–2), 70 m (3) bzw. 100 m (4). Ein Lagebericht für das ganze Panorama,
       ohne Zwischenstufen, Wald und spontane Lawinen. Ersetzt nicht die Beurteilung im Gelände.</p>
     <p>Gelände: Digital LiDAR-Terrain Models of Europe (Version 25). Collected and resampled by Sonny. CC BY 4.0.
@@ -194,7 +211,7 @@ const DE={N:'N',NE:'NO',E:'O',SE:'SO',S:'S',SW:'SW',W:'W',NW:'NW'};
 const PPD=8, TOP=60, BOTTOM=-60, VIEW=70, W=360*PPD, H=(TOP-BOTTOM)*PPD, MAXD=25000, R=6371000;
 const $=id=>document.getElementById(id);
 const tiles=new Map();
-let pano, relief, rated, contours, contourPts=new Map(), hits, peaks=[], view={az:225,el:-5}, busy=false; // default: south-west, centre 5° below the horizon
+let pano, relief, rated, ratedFor=null, contours, contourPts=new Map(), hits, peaks=[], view={az:225,el:-5}, busy=false; // default: south-west, centre 5° below the horizon
 const clampEl=el=>Math.max(BOTTOM+VIEW/2,Math.min(TOP-VIEW/2,el));
 const fmt=(v,d=0)=>v.toLocaleString('de-DE',{maximumFractionDigits:d,minimumFractionDigits:d});
 
@@ -628,15 +645,17 @@ function coreMembership(ps,h,aspect){
   return m;
 }
 const SEARCH_R={1:20,2:20,3:70,4:100,5:100};
-function rate(la,lo,z,h,aspect){
+// limits: experienced = Munter (50° - 5° x level); beginner = SLF beginner method, 5° stricter (a0004)
+function rate(la,lo,z,h,aspect,beginner){
   const b=bulletin.b, level=levelAt(b,h);
   if(!level) return null; // no level given: colour() shows all steep slopes
   const m=coreMembership(coreProblems(b),h,aspectName(aspect)), L=Math.max(1,level-(1-m));
-  const r=SEARCH_R[Math.ceil(L-1e-9)], msa=maxSlope(la,lo,z,r), limit=50-5*L;
+  const r=SEARCH_R[Math.ceil(L-1e-9)], msa=maxSlope(la,lo,z,r), limit=50-5*L-(beginner?5:0);
   // risk: 1 where grenzwertig starts (5° below the Munter limit), 2 at the limit, 3 at 5° above it
   const risk=Math.max(0,Math.min(3,(msa-(limit-10))/5));
-  const cls=msa<30?0:risk>=2?3:risk>=1?2:1;
-  return {cls,risk,L,m,r,msa,limit};
+  const cut=Math.min(30,limit); // below 30° nothing, unless the limit itself is lower (beginner, level 4)
+  const cls=msa<cut?0:risk>=2?3:risk>=1?2:1;
+  return {cls,risk,L,m,r,msa,limit,cut,beginner};
 }
 // steepest slope within r metres, per tile and radius (square window, a little larger than the circle)
 const tileLat=(z,y)=>Math.atan(Math.sinh(Math.PI*(1-2*y/2**z)))*180/Math.PI;
@@ -664,8 +683,7 @@ function maxSlopeTile(z,X,Y,r){
 // ---- panorama ----
 const SNOW=[241,245,249], SHADOW=[124,148,178], HAZE=[180,198,218];
 const mix=(a,b,t)=>a.map((v,i)=>v*(1-t)+b[i]*t);
-function colour(t,h,d,rt,rateOn){
-  const wanted=[...document.querySelectorAll('#aspects input:checked')].map(c=>c.value);
+function colour(t,h,d,rt,rateOn,wanted){
   // winter relief: snow lit from the north-west, shadowed faces turn blue-grey with steepness
   const lit=Math.cos((t.aspect-315)*Math.PI/180), k=Math.min(1,t.slope/35);
   const light=Math.max(0,Math.min(1,.8+.3*lit*k));
@@ -686,8 +704,7 @@ function colour(t,h,d,rt,rateOn){
 
 function renderPanorama(lat,lon){
   const eye=elevBest(lat,lon,zoomFor(0)).h+10;
-  const img=new ImageData(W,H), bare=new ImageData(W,H), lines=new ImageData(W,H); // bare: without slope colours
-  const rateOn=$('rating').checked, rateImg=rateOn?new ImageData(W,H):null, rb=rateOn&&usableBulletin(); // rating only when its layer is on (~0.3 s)
+  const lines=new ImageData(W,H);
   contourPts=new Map(); // level -> Map(col -> [{row,d}]), for the labels
   hits=new Array(W);
   for(let col=0;col<W;col++){
@@ -701,10 +718,6 @@ function renderPanorama(lat,lon){
       if(!(row<lowest)){ if(row>lowest+1) prev=NaN; continue; } // hidden behind nearer terrain: no contour across the gap
       const t=terrain(la,lo,z);
       if(!Number.isFinite(t.slope)) continue; // slope unknown (tile edge): never draw it as uncoloured, i.e. "safe"
-      // günstig/ungünstig needs a valid bulletin; without one the layer shows all steep slopes
-      const rt=rb?rate(la,lo,z,h,t.aspect):null;
-      const [c,p,q]=colour(t,h,d,rt,rateOn);
-      for(let y=row;y<lowest;y++){ const o=(y*W+col)*4; img.data.set([c[0],c[1],c[2],255],o); bare.data.set([p[0],p[1],p[2],255],o); if(q) rateImg.data.set([q[0],q[1],q[2],255],o); }
       // contour line where the visible surface crosses a 100 m level; 100 m lines fade out from 6 to 12 km
       // (they get too dense to read), 500 m lines stay
       if(Number.isFinite(prev)&&lowest<H&&Math.floor(h/100)!==Math.floor(prev/100)){
@@ -719,17 +732,32 @@ function renderPanorama(lat,lon){
         }
       }
       prev=h;
-      hits[col].push({top:row,bottom:lowest,h,d,la,lo,z,rt,...t});
+      hits[col].push({top:row,bottom:lowest,h,d,la,lo,z,rt:null,...t});
       lowest=row;
     }
   }
   contours=new OffscreenCanvas(W,H);
   contours.getContext('2d').putImageData(lines,0,0);
+  paint();
+}
+// colours the stored samples (hits) into the images; a layer or filter change only repaints (~0.5 s),
+// the ray casting above (~2.5 s) runs only for a new position or new tiles
+function paint(){
+  const variant=ratingVariant(), rb=variant&&usableBulletin(), beginner=variant==='beginner'; // rating only when its layer is on
+  const wanted=[...document.querySelectorAll('#aspects input:checked')].map(c=>c.value);
+  const img=new ImageData(W,H), bare=new ImageData(W,H), rateImg=variant?new ImageData(W,H):null; // bare: without slope colours
+  const put=(a,o,c)=>{ a[o]=c[0]; a[o+1]=c[1]; a[o+2]=c[2]; a[o+3]=255; };
+  for(let col=0;col<W;col++) for(const s of hits[col]){
+    // günstig/ungünstig needs a valid bulletin; without one the layer shows all steep slopes
+    s.rt=rb?rate(s.la,s.lo,s.z,s.h,s.aspect,beginner):null;
+    const [c,p,q]=colour(s,s.h,s.d,s.rt,!!variant,wanted);
+    for(let y=s.top;y<s.bottom;y++){ const o=(y*W+col)*4; put(img.data,o,c); put(bare.data,o,p); if(q) put(rateImg.data,o,q); }
+  }
   pano=new OffscreenCanvas(W,H);
   pano.getContext('2d').putImageData(img,0,0);
   relief=new OffscreenCanvas(W,H);
   relief.getContext('2d').putImageData(bare,0,0);
-  rated=null;
+  rated=null; ratedFor=variant;
   if(rateImg){ rated=new OffscreenCanvas(W,H); rated.getContext('2d').putImageData(rateImg,0,0); }
 }
 
@@ -808,7 +836,7 @@ function draw(){
   const s=scale(), span=w/s, left=view.az*PPD-span/2;
   // +1 px overlap hides the hairline where the 360° image wraps
   for(let x=((-left%W)+W)%W-W; x<span; x+=W){
-    g.drawImage($('rating').checked&&rated?rated:$('slopes').checked?pano:relief,0,offY(),W,VIEW*PPD,x*s,0,W*s+1,h);
+    g.drawImage(ratingVariant()&&rated?rated:$('slopes').checked?pano:relief,0,offY(),W,VIEW*PPD,x*s,0,W*s+1,h);
     if(contours&&$('contours').checked) g.drawImage(contours,0,offY(),W,VIEW*PPD,x*s,0,W*s+1,h);
   }
   g.font='600 13px system-ui,sans-serif'; g.textAlign='center'; g.lineJoin='round';
@@ -881,7 +909,7 @@ cv.onpointerup=e=>{
   const h=hits[col].find(q=>row>=q.top&&row<q.bottom);
   $('info').hidden=false;
   $('info').textContent=h?`${fmt(Math.round(h.h))} m · ${Math.round(h.slope)}° · Exposition ${DE[aspectName(h.aspect)]} · ${fmt(h.d/1000,1)} km entfernt · ${sourceNote(h.la,h.lo,h.z)}`
-    +(h.rt&&$('rating').checked?` · ${RATING_NAME[h.rt.cls]}${h.rt.cls?` (${fmt(h.rt.risk,1)} von 3)`:''}: Stufe ${fmt(h.rt.L,1)}${h.rt.m<.5?' (außerhalb Kernzone)':''}, steilste Stelle im Umkreis von ${h.rt.r} m ${Math.round(h.rt.msa)}°, Grenze ${fmt(h.rt.limit,1)}°`:''):'Himmel';
+    +(h.rt&&ratingVariant()?` · ${h.rt.cls?RATING_NAME[h.rt.cls]:`unter ${h.rt.cut}°`}${h.rt.cls?` (${fmt(h.rt.risk,1)} von 3)`:''}: Stufe ${fmt(h.rt.L,1)}${h.rt.m<.5?' (außerhalb Kernzone)':''}, steilste Stelle im Umkreis von ${h.rt.r} m ${Math.round(h.rt.msa)}°, Grenze ${fmt(h.rt.limit,1)}° (${h.rt.beginner?'Einsteiger':'Erfahrene'})`:''):'Himmel';
   infoAt=h?[h.la,h.lo]:null;
   $('info').classList.toggle('go',!!h);
   if(h) el('span','Hierhin stellen ›',$('info'),'gohint');
@@ -956,26 +984,38 @@ for(const d of document.querySelectorAll('dialog.sheet')) d.addEventListener('cl
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom) d.close();
 });
 $('ramp').style.background=`linear-gradient(to right,${RAMP.map(([x,c])=>`rgb(${c.map(Math.round)}) ${(x/3*100).toFixed(1)}%`).join(',')})`;
+for(const e of document.querySelectorAll('.rampSw')) e.style.background=$('ramp').style.background;
+// layers popover under the layers button; a tap anywhere else closes it
+function showLayers(on){
+  $('layers').hidden=!on; $('layersBtn').setAttribute('aria-expanded',on);
+  if(on){ const b=$('layersBtn').getBoundingClientRect(); $('layers').style.top=`${b.bottom+8}px`; }
+}
+$('layersBtn').onclick=()=>showLayers($('layers').hidden);
+document.addEventListener('pointerdown',e=>{ if(!$('layers').hidden&&!e.target.closest('#layers,#layersBtn')) showLayers(false); },true);
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') showLayers(false); });
 function updateLegend(){
-  const on=$('rating').checked, r=on&&!!usableBulletin();
+  const on=!!ratingVariant(), r=on&&!!usableBulletin();
   for(const e of document.querySelectorAll('.lg-slope')) e.hidden=r;
   for(const e of document.querySelectorAll('.lg-rating')) e.hidden=!r;
   $('legend').hidden=!on&&!$('slopes').checked; // no colours, no legend
 }
-const rerender=()=>{ updateLegend(); $('manualOpts').hidden=$('mode').value!=='manual'; if(hits){renderPanorama(+$('lat').value,+$('lon').value);draw()} };
+const rerender=()=>{ updateLegend(); $('manualOpts').hidden=$('mode').value!=='manual'; if(hits){paint();draw()} };
 for(const el of [$('mode'),$('minEl'),...document.querySelectorAll('#aspects input')]) el.onchange=rerender;
-// colour layers: slope steepness or günstig/ungünstig (both colour the terrain, so at most one is on);
-// both off shows the bare relief
-function setLayers(slopes,rating){
-  $('slopes').checked=slopes; $('rating').checked=rating; save('slopes',slopes); save('rating',rating);
+// colour layers: slope steepness, günstig/ungünstig for experienced users or for beginners. All colour the
+// terrain, so at most one is on; none shows the bare relief. localStorage 'layer': 'slopes' | 'expert' | 'beginner' | 'none'
+const COLOUR_LAYERS={slopes:'slopes',expert:'rating',beginner:'ratingB'};
+function ratingVariant(){ return $('rating').checked?'expert':$('ratingB').checked?'beginner':null; }
+function setLayer(name){
+  for(const [k,id] of Object.entries(COLOUR_LAYERS)) $(id).checked=k===name;
+  save('layer',name||'none');
   updateLegend();
-  if(rating&&!rated&&hits) rerender(); else draw(); // the rating image is only computed while its layer is on
+  const v=ratingVariant();
+  if(v&&(!rated||ratedFor!==v)&&hits) rerender(); else draw(); // the rating image is only computed while its layer is on
 }
-$('slopes').onchange=()=>setLayers($('slopes').checked,false);
-$('rating').onchange=()=>setLayers(false,$('rating').checked);
+for(const [k,id] of Object.entries(COLOUR_LAYERS)) $(id).onchange=()=>setLayer($(id).checked?k:null);
 $('bullOnStart').checked=load('bullOnStart')===true;
 $('bullOnStart').onchange=()=>save('bullOnStart',$('bullOnStart').checked);
-{ const rt=load('rating')===true; setLayers(!rt&&load('slopes')!==false,rt); }
+{ const l=load('layer'); setLayer(l==='none'?null:l in COLOUR_LAYERS?l:load('rating')===true?'expert':load('slopes')===false?null:'slopes'); } // older keys: 'slopes', 'rating' 
 $('contours').checked=load('contours')!==false;
 $('contours').onchange=()=>{ save('contours',$('contours').checked); draw(); };
 // ---- offline (PWA) ----
