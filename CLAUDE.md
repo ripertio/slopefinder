@@ -80,12 +80,13 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
   Safari add noise to canvas pixel reads (1 step red = 256 m), which made every slope purple in Firefox.
   Canvas is only the fallback for browsers without DecompressionStream.
 - Claude's file preview blocks the external requests ("Failed to fetch").
-- Local LiDAR tiles in `tiles/` (z11-14, bbox 9.53,46.84,10.50,47.60 = Allgäu + Vorarlberg + Arlberg, 290 MB, 2604 tiles) + `tiles/manifest.json`; the app uses them where listed, AWS elsewhere.
+- Local LiDAR tiles in `tiles/` (z11-14, bbox 9.34,46.68,10.56,47.68 = Bodensee to Davos, St. Gallen to Reutte, user's area 23 Dec 2026; 561 MB, 4992 tiles) + `tiles/manifest.json`; the app uses them where listed, AWS elsewhere.
   App zooms by distance: z14 < 4 km, z13 < 10 km, z12 < 20 km, z11 beyond (slopes come from 2 tile pixels;
   keep them near the 1/8° screen pixel). Ray step d*0.004. Render ~2.5 s on a laptop. Tap info names the source resolution.
-  Rebuild: `.venv/bin/python scripts/build_tiles.py "data/raw/DTM Germany 20m v3b by Sonny.tif" "data/raw/DTM Austria 10m v2 by Sonny.tif" --bbox 9.53,46.84,10.50,47.60 --zooms 11-14 --out tiles` (~5 min; delete tiles/ first).
-  No CH/LI source: those tiles are left out and the app uses AWS there
-  Then the peak list: `.venv/bin/python scripts/build_peaks.py` (Overpass, tile bbox + 25 km -> tiles/peaks.json, ~75 kB).
+  Rebuild: `.venv/bin/python scripts/build_tiles.py "data/raw/DTM Germany 20m v3b by Sonny.tif" "data/raw/DTM Switzerland 10m v2 by Sonny.tif" "data/raw/DTM Austria 10m v2 by Sonny.tif" --bbox 9.34,46.68,10.56,47.68 --zooms 11-14 --out tiles.new` (~4 min), then swap tiles.new -> tiles.
+  Switzerland file includes Liechtenstein (checked: Vaduz 456 m). Outside DE/CH/AT (Italy corner) partly covered tiles are filled from AWS.
+  A full Austrian-Alps build (9.53,46.37,16.20,47.95, ~35k tiles, ~4 GB, ~75 min) was started and stopped by the user (23 Dec 2026).
+  Then the peak list: `.venv/bin/python scripts/build_peaks.py` (Overpass, tile bbox + 25 km -> tiles/peaks.json, 5390 peaks, 227 kB).
   The app takes peak names from it when the 25 km view circle lies inside; elsewhere Overpass (overpass-api.de, then
   the maps.mail.ru mirror, 20 s timeout each), then names stored from earlier answers. Public Overpass is often down (406/502).
   Test: `.venv/bin/python scripts/test_build_tiles.py`. Sources are listed lowest priority first; edges are trimmed to avoid seams.
@@ -105,6 +106,8 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
 ## Data
 - Elevation now: AWS Terrain Tiles, terrarium encoding, https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png
   Coarse, so slopes are smoothed. Its sources need attribution too: https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+- No bulletin for Switzerland/Liechtenstein yet (only DE-BY, AT-07, AT-08): there the chip says 'Kein gültiger Lagebericht' and the
+  rating layers show all steep slopes. SLF bulletins would be the next step.
 - Bulletin: https://static.avalanche.report/eaws_bulletins/{day}/{day}-{DE-BY|AT-07|AT-08}.de.json (without .de = English)
   File {day} covers the previous afternoon to the afternoon of {day}; check validTime.
 - Regions: https://regions.avalanches.org/micro-regions/{code}_micro-regions.geojson.json

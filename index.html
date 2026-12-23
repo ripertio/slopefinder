@@ -20,7 +20,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;t
 canvas:active{cursor:grabbing}
 
 /* top bar: bulletin chip left, buttons right */
-.bar{position:fixed;top:max(16px,env(safe-area-inset-top));left:16px;right:16px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.bar{position:fixed;top:max(16px,env(safe-area-inset-top));left:16px;right:16px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
 .bar>*{pointer-events:auto}
 .chip{height:44px;min-width:0;border:0;border-radius:22px;background:#fff;padding:0 14px 0 10px;display:flex;align-items:center;gap:8px;font-size:14px;box-shadow:0 1px 4px #10243a26}
 .chip .txt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -28,13 +28,14 @@ canvas:active{cursor:grabbing}
 .chip.sym{height:auto;min-height:44px;border-radius:16px;padding:5px 12px 5px 6px;gap:6px}
 .chip.sym .lvl{width:16px;height:46px;line-height:46px;border-radius:4px;font-size:12px}
 .syms{display:flex;align-items:center;gap:6px}
+.syms[hidden]{display:none} /* else old symbols stay when the bulletin is missing or expired */
 .syms img{width:40px;height:40px;display:block}
 .syms .pname{font-size:12px;font-weight:600;max-width:72px;white-space:normal;line-height:1.15;text-align:left}
 .syms .elev{display:flex;align-items:center;gap:2px;font-size:13px;font-weight:700;color:var(--ink);white-space:nowrap}
 .syms .more{font-size:12px;font-weight:600;color:var(--ink2)}
 .lvl{flex:none;width:24px;height:24px;border-radius:6px;font-weight:700;line-height:24px;text-align:center;background:#D5DFEB}
 .round{flex:none;width:44px;height:44px;border:0;border-radius:22px;background:#fff;font-size:22px;line-height:44px;padding:0;box-shadow:0 1px 4px #10243a26}
-.btns{display:flex;flex-wrap:wrap;justify-content:flex-end;align-content:flex-start;gap:8px;width:96px;flex:none} /* layers button wraps to a second row */
+.btns{display:flex;flex-direction:column;gap:8px;flex:none} /* one column on the right */
 .round[aria-expanded="true"],.round[aria-pressed="true"]{background:var(--ink)}
 .round[aria-expanded="true"] .ico,.round[aria-pressed="true"] .ico{filter:invert(1)}
 .mapview{position:fixed;inset:0;z-index:10;background:#E8ECEF;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -212,7 +213,7 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
   <details id="limits">
     <summary>Grenzen und Datenquellen</summary>
     <p>Prototyp. Nicht eingefärbt heißt nicht sicher. Immer den offiziellen Lagebericht lesen.</p>
-    <p>Höhendaten: Allgäu, Vorarlberg und Arlberg 10–20 m LiDAR, sonst gröber. Hänge können steiler sein als dargestellt.</p>
+    <p>Höhendaten: Bodensee bis Davos, St. Gallen bis Reutte (Allgäu, Vorarlberg, Arlberg, Ostschweiz, Liechtenstein) 10–20 m LiDAR, sonst gröber. Hänge können steiler sein als dargestellt.</p>
     <p>Nicht berücksichtigt: Auslaufzonen, lokale Triebschneeansammlungen, Schneedeckenaufbau.</p>
     <p>Waldgrenze angenommen mit 1600 m (Untergrenze) bzw. 1900 m (Obergrenze).</p>
     <p>SLABS-Risiko: eigene Umsetzung des Modells aus B. Degraeuwe, G. Schmudlach, K. Winkler, J. Köhler (2024):
@@ -1261,7 +1262,7 @@ function cellGrid(){
 }
 function toggleCell(la,lo){
   const k=cellOf(la,lo);
-  if(!cellAvailable(k)&&!(k in savedCells())){ setStatus('Offline nur im Gebiet der eigenen Geländedaten (Allgäu, Vorarlberg, Arlberg).'); setTimeout(()=>setStatus(''),3000); return; }
+  if(!cellAvailable(k)&&!(k in savedCells())){ setStatus('Offline nur im Gebiet der eigenen Geländedaten (Bodensee bis Davos, St. Gallen bis Reutte).'); setTimeout(()=>setStatus(''),3000); return; }
   MAP.sel.has(k)?MAP.sel.delete(k):MAP.sel.add(k);
   updateOffCard(); mapMarks();
 }
