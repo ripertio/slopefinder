@@ -12,8 +12,20 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
   Switched off, the legend is hidden (user decision 22 Dec 2026: no warning banner). The choice survives reloads.
 - All icons are files in icons/ui (in the SW shell list; bump VERSION when adding one): settings.svg (three dots, the
   '⚙ sheet' in these notes), locate.svg (crosshair), collapse.svg, and templates the app fills in by id:
-  aspect-rose.svg (petal ids N..NW), elevation.svg (#band, #line1/#line2), compass.svg (#view wedge, #needle), layers.svg.
+  aspect-rose.svg (petal ids N..NW), elevation.svg (#band, #line1/#line2), compass.svg (#view wedge, #needle), layers.svg, map.svg (map view).
   No 'Panorama berechnen' button: closing the settings sheet recalculates if lat/lon changed.
+- Map view (icons/ui/map.svg button next to layers; user, 23 Dec 2026: OpenTopoMap, tap = set viewpoint): own small
+  slippy map in index.html (MAP, mapRender, mapZoom; drag, pinch, wheel, +/-, Esc), no library. Shows the viewpoint with the
+  field-of-view wedge; a tap sets a pin + card with elevation (if the tile is loaded) and 'Hierhin stellen ›' (moves, recalculates,
+  same direction). Tiles https://{a,b,c}.tile.opentopomap.org (CORS ok, crossOrigin=anonymous), attribution on the map.
+  SW caches them cache-first in 'map-tiles' (max 2000); CSP img-src + connect-src allow *.tile.opentopomap.org.
+- Offline fields (user, 23 Dec 2026): map view download button (icons/ui/download.svg) or ⚙ 'Offline-Felder auf der Karte wählen'
+  switches the map to field mode: grid of z12 web-map tiles (~6.7 km), tap to select (blue), saved green, grey = no own data.
+  Only fields with own tiles (built from data/raw; no AWS downloads, user decision) can be chosen; a field stores the own
+  terrain tiles within reach of any point in it (z14 4 km, z13 10 km, z12 20 km, z11 25 km) + OpenTopoMap z11-13 only
+  (their server asks apps to avoid mass downloads). Bulletins and peak names are stored too. localStorage 'cells';
+  deleting a field removes only tiles no other saved field needs. Replaced the old 2/5/10 km 'Gebiet speichern'.
+  2 fields near Hindelang: 218 tiles, 25.6 MB, ~10 s; offline panorama from inside checked (network off).
 - Tap info card ('Hierhin stellen ›'): moves the viewpoint to the tapped spot (lat/lon fields) and recalculates, same direction.
 - Direction: compass at the bottom (rose, blue wedge = horizontal field of view, 'SW 225°'); the ◀ ▶ bar is gone,
   turning is by drag, wheel or arrow keys.
@@ -110,7 +122,7 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
    region outlines network-first. Bulletins and peak names are NOT cached by the SW: the page keeps whole bulletin files
    per service (localStorage 'bulletins:<code>', with fetchedAt) and peaks ('peaks'), so offline it shows 'Stand vor X h'.
    Expired stored bulletin: shown with warning, never filters (all steep slopes). Missing tiles: coarser zoom or gap + warning;
-   unknown slope is never drawn as uncoloured terrain. ⚙ sheet: 'Gebiet speichern' 2/5/10 km (2/5/10 km ≈ 27/40/73 MB).
+   unknown slope is never drawn as uncoloured terrain. Offline areas: now 'Offline-Felder' on the map (see above).
    Bump VERSION in sw.js when the shell file list changes.
 3. Skitourenguru terrain hazard map (ATHM): private, non-commercial use; republication needs consent. No file obtained yet.
    Not needed for the 'Günstig / ungünstig' layer (22 Dec 2026), which uses only the published rules and our own DTM.

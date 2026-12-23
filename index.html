@@ -35,8 +35,25 @@ canvas:active{cursor:grabbing}
 .lvl{flex:none;width:24px;height:24px;border-radius:6px;font-weight:700;line-height:24px;text-align:center;background:#D5DFEB}
 .round{flex:none;width:44px;height:44px;border:0;border-radius:22px;background:#fff;font-size:22px;line-height:44px;padding:0;box-shadow:0 1px 4px #10243a26}
 .btns{display:flex;flex-wrap:wrap;justify-content:flex-end;align-content:flex-start;gap:8px;width:96px;flex:none} /* layers button wraps to a second row */
-.round[aria-expanded="true"]{background:var(--ink)}
-.round[aria-expanded="true"] .ico{filter:invert(1)}
+.round[aria-expanded="true"],.round[aria-pressed="true"]{background:var(--ink)}
+.round[aria-expanded="true"] .ico,.round[aria-pressed="true"] .ico{filter:invert(1)}
+.mapview{position:fixed;inset:0;z-index:10;background:#E8ECEF;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.mapview[hidden]{display:none}
+.maptiles,.mapmarks{position:absolute;inset:0}
+.maptiles{z-index:0} /* own stacking context: tile z-index stays below the marks and buttons */
+.maptiles img{position:absolute;max-width:none;pointer-events:none}
+.mapmarks{pointer-events:none;width:100%;height:100%}
+.mapbtns{position:absolute;top:max(16px,env(safe-area-inset-top));right:16px;display:flex;flex-direction:column;gap:8px}
+.mapbtns .round{font-size:24px;font-weight:300}
+.maphint{position:absolute;top:max(16px,env(safe-area-inset-top));left:16px;right:76px;background:#fffe;border-radius:14px;padding:8px 12px;font-size:13px;width:max-content;max-width:calc(100% - 92px)}
+.mapcard{position:absolute;left:16px;right:16px;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 22px);max-width:420px;margin:0 auto;display:flex;align-items:center;gap:10px;box-shadow:0 1px 4px #10243a26}
+.mapcard[hidden]{display:none}
+.mapcard .where{flex:1;line-height:1.35}
+.mapcard button{border:0;border-radius:12px;background:var(--ink);color:#fff;padding:10px 12px;font-weight:600;white-space:nowrap}
+.mapcard button.ghost{background:var(--tile);color:var(--ink)}
+.mapcard button[hidden]{display:none}
+.mapattr{position:absolute;right:0;bottom:0;background:#fffc;font-size:10.5px;padding:2px 6px;border-top-left-radius:6px;color:var(--ink2)}
+.mapattr a{color:inherit}
 .layers{position:fixed;right:16px;width:min(280px,calc(100% - 32px));padding:6px;z-index:5;display:flex;flex-direction:column}
 .layers[hidden]{display:none}
 .layer{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;cursor:pointer;color:var(--ink)}
@@ -50,7 +67,7 @@ canvas:active{cursor:grabbing}
 .layer input:checked::after{left:18px}
 .round{display:flex;align-items:center;justify-content:center;color:var(--ink)}
 .ico{width:22px;height:22px;display:block} /* icons/ui/*.svg */
-.status{position:fixed;top:calc(max(16px,env(safe-area-inset-top)) + 56px);left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);background:#fffe;border-radius:14px;padding:6px 12px;font-size:13px;text-align:center}
+.status{position:fixed;z-index:11;top:calc(max(16px,env(safe-area-inset-top)) + 56px);left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);background:#fffe;border-radius:14px;padding:6px 12px;font-size:13px;text-align:center}
 
 /* bottom: tap info, legend, direction bar */
 .bottom{position:fixed;left:16px;right:16px;bottom:max(20px,env(safe-area-inset-bottom));max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:10px;pointer-events:none}
@@ -125,8 +142,23 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
   <div class="btns">
     <button id="settingsBtn" class="round" aria-label="Einstellungen"><img class="ico" src="icons/ui/settings.svg" alt=""></button>
     <button id="gps" class="round" aria-label="Meine Position"><img class="ico" src="icons/ui/locate.svg" alt=""></button>
+    <button id="mapBtn" class="round" aria-label="Karte: Standpunkt wählen"><img class="ico" src="icons/ui/map.svg" alt=""></button>
     <button id="layersBtn" class="round" aria-label="Ebenen" aria-expanded="false" aria-controls="layers"><img class="ico" src="icons/ui/layers.svg" alt=""></button>
   </div>
+</div>
+<div id="mapView" class="mapview" role="dialog" aria-label="Karte: Standpunkt wählen" hidden>
+  <div id="mapTiles" class="maptiles"></div>
+  <svg id="mapMarks" class="mapmarks"></svg>
+  <div id="mapHint" class="maphint">Tippe auf die Karte, um einen Standpunkt zu wählen.</div>
+  <div class="mapbtns">
+    <button id="mapClose" class="round" aria-label="Karte schließen">×</button>
+    <button id="mapIn" class="round" aria-label="Hineinzoomen">+</button>
+    <button id="mapOut" class="round" aria-label="Herauszoomen">−</button>
+    <button id="mapOff" class="round" aria-label="Offline-Felder wählen" aria-pressed="false"><img class="ico" src="icons/ui/download.svg" alt=""></button>
+  </div>
+  <div id="mapCard" class="card mapcard" hidden><span id="mapWhere" class="where"></span><button id="mapGo">Hierhin stellen ›</button></div>
+  <div id="offCard" class="card mapcard" hidden><span id="offWhat" class="where"></span><button id="offDel" class="ghost">Löschen</button><button id="offGo">Herunterladen</button></div>
+  <div class="mapattr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende, SRTM · Kartendarstellung © <a href="https://opentopomap.org" target="_blank" rel="noopener">OpenTopoMap</a> (CC BY-SA)</div>
 </div>
 <div id="layers" class="card layers" role="group" aria-label="Ebenen" hidden>
   <label class="layer"><span class="sw" style="background:linear-gradient(to right,var(--c30) 25%,var(--c35) 25% 50%,var(--c40) 50% 75%,var(--c45) 75%)"></span><span class="name">Hangneigung</span><input id="slopes" type="checkbox" checked></label>
@@ -173,13 +205,7 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
   <div class="offline">
     <div class="label">Offline</div>
     <p id="offlineInfo" class="hint">Noch kein Gebiet gespeichert.</p>
-    <div class="grid2" style="margin-top:10px">
-      <label class="field">Umkreis um den Standort
-        <select id="radius"><option value="2">2 km</option><option value="5" selected>5 km</option><option value="10">10 km</option></select>
-      </label>
-      <button id="saveArea" class="secondary" style="align-self:end">Gebiet speichern</button>
-    </div>
-    <p id="saveEstimate" class="hint"></p>
+    <button id="offlinePick" class="secondary" style="margin-top:10px">Offline-Felder auf der Karte wählen</button>
     <p class="hint">Speichert Gelände, Gipfelnamen und den aktuellen Lagebericht. Offline zeigt die App, wie alt der Lagebericht ist. Als App installieren: im Browser-Menü „Zum Home-Bildschirm“.</p>
     <button id="clearOffline" class="secondary" style="margin-top:10px">Offline-Daten löschen</button>
   </div>
@@ -340,17 +366,6 @@ async function loadArea(lat,lon){
     setStatus(`Gelände wird geladen ${++done}/${need.size}`);
   }));
   return missing; // offline outside a saved area: render what is there, but say so
-}
-// every tile a panorama from any point within rKm of (lat,lon) can need (see zoomFor)
-function areaTiles(lat,lon,rKm){
-  const keys=new Set(), reach={11:MAXD+200,12:20000,13:10000,14:4000};
-  for(const z of [11,12,13,14]){
-    if(z===14&&!local.zooms.includes(14)) continue;
-    const m=rKm*1000+reach[z]+300;
-    const [x0,y0]=tileXY(move(lat,lon,0,m)[0],move(lat,lon,270,m)[1],z), [x1,y1]=tileXY(move(lat,lon,180,m)[0],move(lat,lon,90,m)[1],z);
-    for(let x=Math.floor(x0);x<=Math.floor(x1);x++) for(let y=Math.floor(y0);y<=Math.floor(y1);y++) keys.add(`${z}/${x}/${y}`);
-  }
-  return [...keys];
 }
 
 // ---- avalanche bulletin (EAWS data) ----
@@ -1097,60 +1112,226 @@ $('bullOnStart').onchange=()=>save('bullOnStart',$('bullOnStart').checked);
 { const l=load('layer'); setLayer(l==='none'?null:l in COLOUR_LAYERS?l:load('rating')===true?'expert':load('slopes')===false?null:'slopes'); } // older keys: 'slopes', 'rating' 
 $('contours').checked=load('contours')!==false;
 $('contours').onchange=()=>{ save('contours',$('contours').checked); draw(); };
+// ---- map: choose the viewpoint on OpenTopoMap ----
+// Own small slippy map (no library, no build step): drag, pinch, wheel, +/-; a tap sets a pin, 'Hierhin stellen'
+// moves the viewpoint there and recalculates, same view direction. Tiles are cached by the service worker.
+const MAP={z:13,lat:0,lon:0,pin:null,imgs:new Map(),ptrs:new Map(),moved:false,MIN:5,MAX:17};
+const ll2px=(la,lo,z)=>{ const n=256*2**z, s=Math.sin(la*Math.PI/180); return [(lo+180)/360*n,(.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n]; };
+const px2ll=(x,y,z)=>{ const n=256*2**z; return [Math.atan(Math.sinh(Math.PI*(1-2*y/n)))*180/Math.PI,x/n*360-180]; };
+function mapToScreen(la,lo){ const v=$('mapView'), [cx,cy]=ll2px(MAP.lat,MAP.lon,MAP.z), [x,y]=ll2px(la,lo,MAP.z); return [v.clientWidth/2+x-cx,v.clientHeight/2+y-cy]; }
+function screenToMap(sx,sy){ const v=$('mapView'), [cx,cy]=ll2px(MAP.lat,MAP.lon,MAP.z); return px2ll(cx+sx-v.clientWidth/2,cy+sy-v.clientHeight/2,MAP.z); }
+function mapRender(){
+  const v=$('mapView'), w=v.clientWidth, h=v.clientHeight, tz=Math.max(MAP.MIN,Math.min(MAP.MAX,Math.round(MAP.z)));
+  const need=new Set(), n=2**tz, [cx,cy]=ll2px(MAP.lat,MAP.lon,tz), s=2**(MAP.z-tz);
+  const x0=Math.floor((cx-w/2/s)/256), x1=Math.floor((cx+w/2/s)/256), y0=Math.max(0,Math.floor((cy-h/2/s)/256)), y1=Math.min(n-1,Math.floor((cy+h/2/s)/256));
+  let complete=true;
+  for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){
+    const xx=((x%n)+n)%n, k=`${tz}/${xx}/${y}`; need.add(k);
+    let im=MAP.imgs.get(k);
+    if(!im){ im=new Image(); im.crossOrigin='anonymous'; im.alt=''; im.onload=im.onerror=()=>{ im.done=true; if(!$('mapView').hidden) mapRender(); };
+      im.src=`https://${'abc'[(xx+y)%3]}.tile.opentopomap.org/${k}.png`; im.dataset.z=tz; im.dataset.x=x; im.dataset.y=y; MAP.imgs.set(k,im); $('mapTiles').append(im); }
+    im.dataset.x=x; if(!im.done) complete=false;
+  }
+  // tiles of another zoom stay underneath until the current ones are loaded (no blank flashes while zooming)
+  for(const [k,im] of MAP.imgs){
+    const z=+im.dataset.z;
+    if(!need.has(k)&&(z===tz||complete)){ im.remove(); MAP.imgs.delete(k); continue; }
+    const sc=2**(MAP.z-z), [ox,oy]=ll2px(MAP.lat,MAP.lon,z);
+    const l=w/2+(im.dataset.x*256-ox)*sc, t=h/2+(im.dataset.y*256-oy)*sc, size=256*sc;
+    if(z!==tz&&(l>w||t>h||l+size<0||t+size<0)){ im.remove(); MAP.imgs.delete(k); continue; }
+    im.style.cssText=`left:${l.toFixed(1)}px;top:${t.toFixed(1)}px;width:${(size+.5).toFixed(1)}px;height:${(size+.5).toFixed(1)}px;z-index:${z===tz?2:1}`;
+  }
+  mapMarks();
+}
+// current viewpoint (blue dot with the field of view, as on the compass) and the chosen spot (pin)
+function mapMarks(){
+  const g=$('mapMarks'), [vx,vy]=mapToScreen(+$('lat').value,+$('lon').value);
+  const fov=Math.min(359,cv.clientWidth/scale()/PPD), R=46, p=a=>`${(vx+R*Math.sin(a*Math.PI/180)).toFixed(1)},${(vy-R*Math.cos(a*Math.PI/180)).toFixed(1)}`;
+  let html=`<path d="M${vx.toFixed(1)},${vy.toFixed(1)} L${p(view.az-fov/2)} A${R},${R} 0 ${fov>180?1:0} 1 ${p(view.az+fov/2)} Z" fill="#5B9BE0" fill-opacity=".35" stroke="#2F6FB5" stroke-width="1"/>
+    <circle cx="${vx}" cy="${vy}" r="7" fill="#2F6FB5" stroke="#fff" stroke-width="2.5"/>`;
+  if(MAP.pin){ const [px,py]=mapToScreen(...MAP.pin);
+    html+=`<path d="M${px},${py} c-3,-9 -10,-13 -10,-21 a10,10 0 1 1 20,0 c0,8 -7,12 -10,21Z" fill="#E0342B" stroke="#fff" stroke-width="2"/><circle cx="${px}" cy="${py-21}" r="3.5" fill="#fff"/>`; }
+  if(MAP.offline) html=cellGrid()+html;
+  g.innerHTML=html;
+}
+function mapZoom(f,sx,sy){
+  const v=$('mapView'); sx??=v.clientWidth/2; sy??=v.clientHeight/2;
+  const [la,lo]=screenToMap(sx,sy), z=Math.max(MAP.MIN,Math.min(MAP.MAX+1,MAP.z+Math.log2(f)));
+  const [px,py]=ll2px(la,lo,z); [MAP.lat,MAP.lon]=px2ll(px-(sx-v.clientWidth/2),py-(sy-v.clientHeight/2),z); MAP.z=z; // spot under the finger stays
+  mapRender();
+}
+function mapPan(dx,dy){ const [cx,cy]=ll2px(MAP.lat,MAP.lon,MAP.z); [MAP.lat,MAP.lon]=px2ll(cx-dx,cy-dy,MAP.z); }
+function mapPick(la,lo){
+  MAP.pin=[la,lo];
+  const {h,z}=elevBest(la,lo,14);
+  $('mapWhere').innerHTML=`<b>Neuer Standpunkt</b><br>${fmt(la,4)}, ${fmt(lo,4)}${z>=0?` · ${fmt(Math.round(h))} m`:''}`;
+  $('mapCard').hidden=false; mapMarks();
+}
+function openMap(offline=false){
+  MAP.lat=+$('lat').value||47.49453; MAP.lon=+$('lon').value||10.44531; MAP.z=offline?11:13;
+  showLayers(false); $('info').hidden=true; $('mapView').hidden=false; setMapMode(offline);
+}
+function setMapMode(offline){
+  MAP.offline=offline; MAP.pin=null; MAP.sel=new Set();
+  $('mapOff').setAttribute('aria-pressed',offline); $('mapCard').hidden=true; $('offCard').hidden=!offline;
+  $('mapHint').textContent=offline?'Felder antippen, die offline verfügbar sein sollen (je ca. 7 × 7 km; grau: keine eigenen Geländedaten).':'Tippe auf die Karte, um einen Standpunkt zu wählen.';
+  if(offline) updateOffCard();
+  mapRender();
+}
+const closeMap=()=>{ $('mapView').hidden=true; };
+$('mapBtn').onclick=()=>openMap(false);
+$('mapOff').onclick=()=>setMapMode(!MAP.offline);
+$('mapClose').onclick=closeMap;
+$('mapIn').onclick=()=>mapZoom(2);
+$('mapOut').onclick=()=>mapZoom(.5);
+$('mapGo').onclick=()=>{
+  if(!MAP.pin||busy) return;
+  $('lat').value=MAP.pin[0].toFixed(5); $('lon').value=MAP.pin[1].toFixed(5);
+  closeMap(); run();
+};
+{
+  const v=$('mapView'), ui=e=>e.target.closest('.mapbtns,.mapcard,.mapattr,.maphint');
+  let last=null, dist=0, travel=0;
+  const pair=()=>{ const [a,b]=[...MAP.ptrs.values()]; return {d:Math.hypot(a.x-b.x,a.y-b.y),x:(a.x+b.x)/2,y:(a.y+b.y)/2}; };
+  v.addEventListener('pointerdown',e=>{
+    if(ui(e)) return;
+    v.setPointerCapture(e.pointerId); MAP.ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(MAP.ptrs.size===1){ travel=0; last={x:e.clientX,y:e.clientY}; } else { last=pair(); travel=99; }
+  });
+  v.addEventListener('pointermove',e=>{
+    if(!MAP.ptrs.has(e.pointerId)) return;
+    MAP.ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(MAP.ptrs.size===1){ const dx=e.clientX-last.x, dy=e.clientY-last.y; travel+=Math.abs(dx)+Math.abs(dy); last={x:e.clientX,y:e.clientY}; mapPan(dx,dy); mapRender(); }
+    else if(MAP.ptrs.size===2){ const p=pair(); mapPan(p.x-last.x,p.y-last.y); mapZoom(p.d/last.d,p.x,p.y); last=p; }
+  });
+  const up=e=>{
+    if(!MAP.ptrs.has(e.pointerId)) return;
+    MAP.ptrs.delete(e.pointerId);
+    if(!MAP.ptrs.size&&travel<8&&e.type==='pointerup') (MAP.offline?toggleCell:mapPick)(...screenToMap(e.clientX,e.clientY));
+    if(MAP.ptrs.size===1){ const [a]=MAP.ptrs.values(); last={...a}; }
+  };
+  v.addEventListener('pointerup',up); v.addEventListener('pointercancel',up);
+  v.addEventListener('wheel',e=>{ e.preventDefault(); mapZoom(Math.exp(-e.deltaY*(e.deltaMode?.05:.002)),e.clientX,e.clientY); },{passive:false});
+  addEventListener('resize',()=>{ if(!v.hidden) mapRender(); });
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!v.hidden) closeMap(); });
+}
 // ---- offline (PWA) ----
 const swReady='serviceWorker' in navigator
   ? navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).catch(e=>{ console.warn('no service worker',e); return null; })
   : Promise.resolve(null);
-const TILE_MB=.11; // average tile size
-function updateEstimate(){
-  const n=areaTiles(+$('lat').value,+$('lon').value,+$('radius').value).length;
-  $('saveEstimate').textContent=`ca. ${n} Kacheln, ~${fmt(n*TILE_MB)} MB`;
+const TILE_MB=.11; // average terrain tile size
+// Offline fields: the web-map tiles of zoom 12 (about 6.7 x 6.7 km here), chosen on the map. Only fields covered by the
+// own tiles (built from data/raw, user decision 23 Dec 2026: no AWS downloads) can be chosen. A field stores the own
+// terrain tiles a panorama from any point inside it needs: z14 within 4 km, z13 within 10 km, z12 within 20 km,
+// z11 within 25 km (as zoomFor; outside the own area the panorama has a gap and says so), plus a few OpenTopoMap overview tiles (z11-13; their server asks apps to avoid mass downloads, closer
+// map tiles are kept only from viewing). localStorage 'cells': {'12/x/y': {at, bytes}}.
+const CELL_Z=12, MAP_SAVE_ZOOMS=[11,12,13], REACH={11:MAXD+200,12:20000,13:10000,14:4000};
+const cellOf=(la,lo)=>{ const [x,y]=tileXY(la,lo,CELL_Z); return `${CELL_Z}/${Math.floor(x)}/${Math.floor(y)}`; };
+function cellBox(k){ const [,x,y]=k.split('/').map(Number), [n,w]=px2ll(x*256,y*256,CELL_Z), [s,e]=px2ll((x+1)*256-1e-6,(y+1)*256-1e-6,CELL_Z); return {n,s,w,e}; }
+function cellUrls(k){
+  const b=cellBox(k), mid=(b.n+b.s)/2, urls=new Set();
+  for(const z of [11,12,13,14]){
+    if(z===14&&!local.zooms.includes(14)) continue;
+    const m=REACH[z]+300, dla=m/111320, dlo=m/(111320*Math.cos(mid*Math.PI/180));
+    const [x0,y0]=tileXY(b.n+dla,b.w-dlo,z), [x1,y1]=tileXY(b.s-dla,b.e+dlo,z);
+    for(let x=Math.floor(x0);x<=Math.floor(x1);x++) for(let y=Math.floor(y0);y<=Math.floor(y1);y++){ const t=`${z}/${x}/${y}`; if(t in local.tiles) urls.add(new URL(LOCAL+t+'.png',location.href).href); }
+  }
+  for(const z of MAP_SAVE_ZOOMS){
+    const [x0,y0]=tileXY(b.n,b.w,z), [x1,y1]=tileXY(b.s,b.e,z);
+    for(let x=Math.floor(x0);x<=Math.floor(x1);x++) for(let y=Math.floor(y0);y<=Math.floor(y1);y++) urls.add(`https://${'abc'[(x+y)%3]}.tile.opentopomap.org/${z}/${x}/${y}.png`);
+  }
+  return urls;
 }
-async function updateOfflineInfo(){
-  const areas=load('areas')||[], last=areas[areas.length-1];
-  let t=last?`${areas.length===1?'1 Gebiet':areas.length+' Gebiete'} gespeichert, zuletzt ${fmtTime(last.at)} (${fmt(last.r)} km um ${fmt(last.lat,4)}, ${fmt(last.lon,4)})`
-    :'Noch kein Gebiet gespeichert.';
-  const est=await navigator.storage?.estimate?.().catch(()=>null);
-  if(est?.usage) t+=` · belegt ${fmt(est.usage/1e6)} MB`;
-  $('offlineInfo').textContent=t;
-  updateEstimate();
+const unionUrls=keys=>{ const u=new Set(); for(const k of keys) for(const x of cellUrls(k)) u.add(x); return u; };
+const savedCells=()=>load('cells')||{};
+const cellAvailable=k=>k in local.tiles; // field key = its own z12 tile
+// the grid on the map: saved fields green, selected ones blue
+function cellGrid(){
+  const v=$('mapView'), [n,w]=screenToMap(0,0), [s,e]=screenToMap(v.clientWidth,v.clientHeight);
+  const [x0,y0]=tileXY(n,w,CELL_Z), [x1,y1]=tileXY(s,e,CELL_Z), saved=savedCells();
+  if((x1-x0)*(y1-y0)>2500) return ''; // zoomed out too far
+  let out='';
+  for(let x=Math.floor(x0);x<=Math.floor(x1);x++) for(let y=Math.floor(y0);y<=Math.floor(y1);y++){
+    const k=`${CELL_Z}/${x}/${y}`, b=cellBox(k), [l,t]=mapToScreen(b.n,b.w), [r,bo]=mapToScreen(b.s,b.e);
+    const sel=MAP.sel.has(k), sv=k in saved;
+    if(!cellAvailable(k)&&!sv){ out+=`<rect x="${l.toFixed(1)}" y="${t.toFixed(1)}" width="${(r-l).toFixed(1)}" height="${(bo-t).toFixed(1)}" fill="#10243A" fill-opacity=".18" stroke="none"/>`; continue; } // no own data: greyed out
+    out+=`<rect x="${l.toFixed(1)}" y="${t.toFixed(1)}" width="${(r-l).toFixed(1)}" height="${(bo-t).toFixed(1)}" fill="${sel?'#2F6FB5':sv?'#2E9D4F':'none'}" fill-opacity="${sel?.4:.3}" stroke="${sv&&!sel?'#2E9D4F':'#10243A'}" stroke-opacity="${sel||sv?.9:.35}" stroke-width="${sel||sv?2:1}"/>`;
+  }
+  return out;
 }
-async function saveArea(){
+function toggleCell(la,lo){
+  const k=cellOf(la,lo);
+  if(!cellAvailable(k)&&!(k in savedCells())){ setStatus('Offline nur im Gebiet der eigenen Geländedaten (Allgäu, Vorarlberg, Arlberg).'); setTimeout(()=>setStatus(''),3000); return; }
+  MAP.sel.has(k)?MAP.sel.delete(k):MAP.sel.add(k);
+  updateOffCard(); mapMarks();
+}
+function updateOffCard(){
+  const saved=savedCells(), ns=Object.keys(saved).length, sel=[...MAP.sel], selSaved=sel.filter(k=>k in saved);
+  const fields=n=>n===1?'1 Feld':`${n} Felder`;
+  let t;
+  if(!sel.length) t=`<b>${ns?`${fields(ns)} offline gespeichert`:'Noch nichts offline gespeichert'}</b><br>Felder antippen zum Auswählen.`;
+  else {
+    const have=unionUrls(Object.keys(saved)), fresh=[...unionUrls(sel)].filter(u=>!have.has(u));
+    const terr=fresh.filter(u=>!u.includes('opentopomap')).length;
+    t=`<b>${fields(sel.length)} gewählt</b>${selSaved.length?` (${selSaved.length} schon gespeichert)`:''}<br>${fresh.length?`neu ca. ${fresh.length} Kacheln, ~${fmt(Math.max(1,terr*TILE_MB+(fresh.length-terr)*.04))} MB`:'nichts Neues zu laden'}`;
+  }
+  $('offWhat').innerHTML=t;
+  $('offGo').hidden=!sel.length||sel.every(k=>k in saved); $('offDel').hidden=!selSaved.length;
+}
+async function downloadCells(){
+  const sel=[...MAP.sel]; if(!sel.length) return;
   const reg=await swReady;
   if(!reg?.active){ setStatus('Offline-Speicher nicht verfügbar (kein Service Worker).'); return; }
   if(!navigator.onLine){ setStatus('Zum Speichern wird eine Verbindung gebraucht.'); return; }
-  const lat=+$('lat').value, lon=+$('lon').value, r=+$('radius').value;
-  const urls=areaTiles(lat,lon,r).map(k=>new URL(tileUrl(k),location.href).href);
-  $('settings').close();
-  navigator.storage?.persist?.();
+  const urls=[...unionUrls(sel)];
+  closeMap(); navigator.storage?.persist?.();
   setStatus('Lagebericht und Gipfelnamen werden gespeichert…');
-  // all three warning services and region outlines: the area can cross borders
-  await Promise.allSettled([...REGIONS.map(fetchBulletinFile),...REGIONS.map(regionFeatures),localPeaksCover(lat,lon,r*1000+MAXD)?null:fetchPeaks(lat,lon,r*1000+MAXD)]);
+  // all three warning services and region outlines (fields can cross borders); peak names one field after the other
+  await Promise.allSettled([...REGIONS.map(fetchBulletinFile),...REGIONS.map(regionFeatures)]);
+  for(const k of sel){ const b=cellBox(k), la=(b.n+b.s)/2, lo=(b.w+b.e)/2, r=6000+MAXD; if(!localPeaksCover(la,lo,r)) await fetchPeaks(la,lo,r).catch(()=>{}); }
   const result=await new Promise(done=>{
     const on=e=>{
       const d=e.data;
-      if(d?.type==='save-progress') setStatus(`Gebiet wird gespeichert ${d.done}/${d.total}`);
+      if(d?.type==='save-progress') setStatus(`Offline-Felder werden gespeichert ${d.done}/${d.total}`);
       if(d?.type==='save-done'){ navigator.serviceWorker.removeEventListener('message',on); done(d); }
     };
     navigator.serviceWorker.addEventListener('message',on);
-    setStatus(`Gebiet wird gespeichert 0/${urls.length}`);
+    setStatus(`Offline-Felder werden gespeichert 0/${urls.length}`);
     reg.active.postMessage({type:'save-tiles',urls});
   });
-  save('areas',[...(load('areas')||[]),{lat,lon,r,at:Date.now(),tiles:result.done-result.failed,bytes:result.bytes}]);
-  setStatus(result.failed?`Gebiet gespeichert, aber ${result.failed} Kacheln fehlen. Bitte erneut speichern.`
-    :`Gebiet gespeichert: ${result.done} Kacheln, ${fmt(result.bytes/1e6,1)} MB.`);
+  const cells=savedCells(); for(const k of sel) cells[k]={at:Date.now(),bytes:Math.round(result.bytes/sel.length)}; save('cells',cells);
+  setStatus(result.failed?`Gespeichert, aber ${result.failed} Kacheln fehlen. Bitte die Felder erneut speichern.`
+    :`${sel.length===1?'1 Feld':sel.length+' Felder'} gespeichert: ${result.done} Kacheln, ${fmt(result.bytes/1e6,1)} MB.`);
   if(!result.failed) setTimeout(()=>setStatus(''),5000);
   updateOfflineInfo();
 }
+// removes only tiles that no remaining saved field needs (neighbours share the coarse tiles)
+async function deleteCells(){
+  const cells=savedCells(), del=[...MAP.sel].filter(k=>k in cells); if(!del.length) return;
+  for(const k of del) delete cells[k];
+  const keep=unionUrls(Object.keys(cells)), drop=[...unionUrls(del)].filter(u=>!keep.has(u));
+  const c=await caches.open('tiles-saved'); await Promise.all(drop.map(u=>c.delete(u)));
+  save('cells',cells); for(const k of del) MAP.sel.delete(k);
+  updateOffCard(); mapMarks(); updateOfflineInfo();
+  setStatus(`${del.length===1?'1 Feld':del.length+' Felder'} gelöscht.`); setTimeout(()=>setStatus(''),4000);
+}
+$('offGo').onclick=downloadCells;
+$('offDel').onclick=deleteCells;
+async function updateOfflineInfo(){
+  const n=Object.keys(savedCells()).length, legacy=(load('areas')||[]).length;
+  let t=n?`${n===1?'1 Feld':n+' Felder'} offline gespeichert`:legacy?`${legacy===1?'1 Gebiet':legacy+' Gebiete'} gespeichert (Umkreis)`:'Noch nichts offline gespeichert.';
+  const est=await navigator.storage?.estimate?.().catch(()=>null);
+  if(est?.usage) t+=` · belegt ${fmt(est.usage/1e6)} MB`;
+  $('offlineInfo').textContent=t;
+}
 async function clearOffline(){
-  if(!confirm('Alle gespeicherten Gebiete, Lageberichte und Gipfelnamen löschen?')) return;
+  if(!confirm('Alle Offline-Felder, Lageberichte und Gipfelnamen löschen?')) return;
   await Promise.all(['tiles-saved','tiles-runtime','data'].map(k=>caches.delete(k)));
-  for(const k of Object.keys(localStorage)) if(k==='areas'||k==='peaks'||k.startsWith('bulletins:')) localStorage.removeItem(k);
+  for(const k of Object.keys(localStorage)) if(k==='areas'||k==='cells'||k==='peaks'||k.startsWith('bulletins:')) localStorage.removeItem(k);
   updateOfflineInfo();
 }
-$('saveArea').onclick=saveArea;
+$('offlinePick').onclick=()=>{ $('settings').close(); openMap(true); };
 $('clearOffline').onclick=clearOffline;
-$('radius').onchange=updateEstimate;
 addEventListener('offline',()=>setStatus('Offline – gespeicherte Daten werden verwendet.'));
 addEventListener('online',()=>{ if($('status').textContent.startsWith('Offline')) setStatus(''); });
 

@@ -1,17 +1,20 @@
 // Slopefinder service worker: offline app shell, terrain tiles and region outlines.
 // Bulletins and peak names are NOT cached here: the page stores them itself with the time
 // they were fetched, so offline it can show their age and never passes an old bulletin as fresh.
-const VERSION = 'v5';
+const VERSION = 'v7';
 const SHELL = 'shell-' + VERSION;      // app files, replaced on every new version
 const RUNTIME = 'tiles-runtime';       // tiles from normal viewing, trimmed to MAX_RUNTIME
 const SAVED = 'tiles-saved';           // tiles of areas saved for offline use, never trimmed
 const DATA = 'data';                   // region outlines
 const MAX_RUNTIME = 1500;              // ~150 MB
+const MAP = 'map-tiles';               // OpenTopoMap tiles from the map view, trimmed to MAX_MAP
+const MAX_MAP = 2000;                  // ~60 MB
 const SHELL_FILES = ['./', 'index.html', 'manifest.webmanifest', 'favicon.svg',
   'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icons/ui/settings.svg', 'icons/ui/locate.svg',
-  'icons/ui/collapse.svg', 'icons/ui/aspect-rose.svg', 'icons/ui/elevation.svg', 'icons/ui/compass.svg', 'icons/ui/layers.svg'];
+  'icons/ui/collapse.svg', 'icons/ui/aspect-rose.svg', 'icons/ui/elevation.svg', 'icons/ui/compass.svg', 'icons/ui/layers.svg', 'icons/ui/map.svg', 'icons/ui/download.svg'];
 const AWS = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
 
+const isMapTile = u => /^[abc]\.tile\.opentopomap\.org$/.test(u.hostname);
 const isTile = u => u.href.startsWith(AWS) ||
   (u.origin === location.origin && /\/tiles\/\d+\/\d+\/\d+\.png$/.test(u.pathname));
 
@@ -37,29 +40,31 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const u = new URL(req.url);
   if (isTile(u)) e.respondWith(tile(req));
+  else if (isMapTile(u)) e.respondWith(tile(req, MAP, MAX_MAP));
   else if (u.origin === location.origin) e.respondWith(networkFirst(req, SHELL));
   else if (u.hostname === 'regions.avalanches.org') e.respondWith(networkFirst(req, DATA));
   // anything else (bulletins, peak names) goes to the network untouched
 });
 
 // Tiles never change for a URL: answer from any cache, otherwise fetch and keep a copy.
-async function tile(req) {
+async function tile(req, cacheName = RUNTIME, max = MAX_RUNTIME) {
   const hit = await caches.match(req, { ignoreVary: true });
   if (hit) return hit;
   const res = await fetch(req);
   if (res.ok) {
-    const c = await caches.open(RUNTIME);
+    const c = await caches.open(cacheName);
     await c.put(req, res.clone());
-    trim(c);
+    trim(c, cacheName, max);
   }
   return res;
 }
 
-let puts = 0;
-async function trim(c) {
-  if (++puts % 50) return;
+const puts = {};
+async function trim(c, name, max) {
+  puts[name] = (puts[name] || 0) + 1;
+  if (puts[name] % 50) return;
   const keys = await c.keys(); // insertion order: oldest first
-  for (const k of keys.slice(0, Math.max(0, keys.length - MAX_RUNTIME))) await c.delete(k);
+  for (const k of keys.slice(0, Math.max(0, keys.length - max))) await c.delete(k);
 }
 
 // Network first, so updates show at once. If the network is slow (mountains) and a copy
@@ -85,7 +90,7 @@ self.addEventListener('message', e => {
 });
 
 async function saveTiles(urls, client) {
-  const saved = await caches.open(SAVED), runtime = await caches.open(RUNTIME);
+  const saved = await caches.open(SAVED);
   let next = 0, done = 0, failed = 0, bytes = 0;
   const report = type => client.postMessage({ type, done, failed, bytes, total: urls.length });
   async function worker() {
@@ -94,7 +99,7 @@ async function saveTiles(urls, client) {
       try {
         let res = await saved.match(url, { ignoreVary: true });
         if (!res) {
-          res = await runtime.match(url, { ignoreVary: true }) || await fetch(url);
+          res = await caches.match(url, { ignoreVary: true }) || await fetch(url); // e.g. already viewed (runtime, map tiles)
           if (!res.ok) throw new Error(res.status);
           await saved.put(url, res.clone());
         }
@@ -105,6 +110,6 @@ async function saveTiles(urls, client) {
       if (++done % 10 === 0) report('save-progress');
     }
   }
-  await Promise.all(Array.from({ length: 6 }, worker));
+  await Promise.all(Array.from({ length: 10 }, worker)); // AWS answers slowly (2-3 s a tile), so several at once
   report('save-done');
 }
