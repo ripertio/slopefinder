@@ -31,6 +31,8 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
   only if alone, with per-problem levels only the highest. Steepest slope in a square window: 20 m (levels 1-2),
   70 m (3), 100 m (4-5); computed per tile and radius, cached in tiles as '<key>:m<r>'. Munter limits: 50° - 5° x level;
   ungünstig >= limit, grenzwertig within 5° below, günstig below, nothing where the window stays < 30°.
+  Shown as a continuous risk 0..3 (user, 23 Dec 2026): risk=(msa-(limit-10))/5, so 1 = 5° below the limit, 2 = limit,
+  3 = 5° above; colour ramp RAMP/rampRGB green (0-1), orange (1-2), red (2-3); legend is a gradient bar with 0-3.
   Without a valid bulletin this layer shows all steep slopes (slope classes). Render ~3 s instead of ~2.7 s.
   Limits: one bulletin region (the viewer's) for the whole panorama; no intermediate levels (a0026); no forest; point
   aspect instead of the slope's aspect share; no spontaneous avalanches; far away coarse tiles smooth the slope.
