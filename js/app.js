@@ -1,12 +1,14 @@
 // Start of the app: connects the modules, settings sheet, layers and legend.
 import {NAMES} from './risk.js';
-import {$,DE,setStatus,load,save,loadSymbols} from './util.js';
-import {loadManifest,loadArea,clearTiles} from './terrain.js';
+import {$,DE,fmt,setStatus,load,save,loadSymbols} from './util.js';
+import {loadManifest,loadArea,clearTiles,elevBest} from './terrain.js';
 import {usableBulletin,showBulletin,showIfChanged,loadBulletin} from './bulletin.js';
 import {initMap} from './map.js';
 import {initOffline,offlineFields,updateOfflineInfo} from './offline.js';
 import * as panorama from './panorama.js';
+import {applyTheme} from './theme.js';
 let busy=false;
+applyTheme(document.documentElement);
 
 NAMES.forEach(n=>{
   $('aspects').insertAdjacentHTML('beforeend',`<label><input type="checkbox" value="${n}" ${['NW','N','NE','E'].includes(n)?'checked':''}>${DE[n]}</label>`);
@@ -24,19 +26,29 @@ $('chip').onclick=showBulletin;
 // which slopes the layer 'Hangneigung' colours (⚙)
 const readFilter=()=>({mode:$('mode').value,minEl:+$('minEl').value,aspects:[...document.querySelectorAll('#aspects input:checked')].map(c=>c.value)});
 
+// position and elevation in the pill at the bottom, which also opens the map
+function showPosition(lat,lon){
+  const {h}=elevBest(lat,lon,14);
+  const text=`${fmt(Math.abs(lat),4)}° ${lat<0?'S':'N'}, ${fmt(Math.abs(lon),4)}° ${lon<0?'W':'O'}`+(Number.isFinite(h)?` · ${fmt(Math.round(h))} m`:'');
+  showIfHere();
+  $('posTxt').textContent=text; $('mapBtn').setAttribute('aria-label',`Karte: Standpunkt wählen, jetzt ${text}`);
+}
+
 async function run(){
   if(busy) return; busy=true;
   await symbolsReady; // chip symbols are templates in icons/ui
   panorama.hideInfo();
   try{
     const lat=+$('lat').value, lon=+$('lon').value;
+    showPosition(lat,lon);
     setStatus('Lagebericht wird geladen…');
     await loadBulletin(lat,lon);
     updateLegend(); showIfChanged($('bullOnStart').checked);
     const missing=await loadArea(lat,lon,(done,all)=>setStatus(`Gelände wird geladen ${done}/${all}`));
     setStatus('Panorama wird berechnet…');
     await new Promise(r=>setTimeout(r,30));
-    panorama.show(lat,lon,readFilter());
+    panorama.show(lat,lon,readFilter()); showPosition(lat,lon);
+    $('noData').hidden=!panorama.hasGaps();
     setStatus('Gipfelnamen werden geladen…');
     await panorama.loadPeaks(lat,lon); panorama.draw();
     // gaps are unknown terrain, not safe terrain: keep the warning visible
@@ -44,12 +56,27 @@ async function run(){
   }catch(e){ setStatus('Fehler: '+e.message); clearTiles(); }
   busy=false;
 }
-$('gps').onclick=()=>{
+// Compass button: moves to the current location. Blue while the viewpoint is there, grey otherwise (also while unknown).
+let me=null; // last known location {lat,lon,accuracy}
+function showIfHere(){
+  const lat=+$('lat').value, lon=+$('lon').value;
+  const away=me?Math.hypot((lat-me.lat)*111320,(lon-me.lon)*111320*Math.cos(lat*Math.PI/180)):Infinity;
+  const here=away<=Math.max(50,Math.min(me?.accuracy||0,200));
+  $('compass').classList.toggle('here',here);
+  $('compass').setAttribute('aria-description',here?'Standpunkt ist mein Standort':'Standpunkt ist nicht mein Standort');
+}
+const located=p=>{ me={lat:p.coords.latitude,lon:p.coords.longitude,accuracy:p.coords.accuracy}; showIfHere(); };
+$('compass').onclick=()=>{
   setStatus('Standort wird bestimmt…');
   navigator.geolocation.getCurrentPosition(
-    p=>{$('lat').value=p.coords.latitude.toFixed(5);$('lon').value=p.coords.longitude.toFixed(5);run()},
+    p=>{ $('lat').value=p.coords.latitude.toFixed(5); $('lon').value=p.coords.longitude.toFixed(5); located(p); run(); },
     e=>setStatus('Kein Standort: '+e.message));
 };
+// back in the app: still there? Only if the location was asked for before, so this never prompts
+document.addEventListener('visibilitychange',()=>{
+  if(me&&!document.hidden) navigator.geolocation.getCurrentPosition(located,()=>{ me=null; showIfHere(); });
+});
+showIfHere();
 // position changed in ⚙: recalculate when the sheet closes (no extra button)
 let shownAt='';
 const posKey=()=>`${+$('lat').value},${+$('lon').value}`;
@@ -67,12 +94,21 @@ for(const d of document.querySelectorAll('dialog.sheet')) d.addEventListener('cl
   const r=d.getBoundingClientRect();
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom) d.close();
 });
-$('ramp').style.background=`linear-gradient(to right,${panorama.RAMP.map(([x,c])=>`rgb(${c.map(Math.round)}) ${(x/3*100).toFixed(1)}%`).join(',')})`;
-for(const e of document.querySelectorAll('.rampSw')) e.style.background=$('ramp').style.background;
-// layers popover under the layers button; a tap anywhere else closes it
+// sheets and popover open between the bulletin chip or a warning at the top and the legend at the bottom,
+// so none of these is ever covered
+const keepFree=()=>{
+  const css=document.documentElement.style, chip=$('chip').getBoundingClientRect().bottom;
+  css.setProperty('--chip-bottom',`${Math.round(chip)}px`); // a warning starts below the chip, also when the chip wraps
+  const top=Math.max(chip,$('status').hidden?0:$('status').getBoundingClientRect().bottom);
+  css.setProperty('--free-top',`${Math.round(top)}px`);
+  css.setProperty('--free-bottom',`${Math.round(innerHeight-$('fixed').getBoundingClientRect().top)}px`);
+  panorama.setCovered(['chip','status','settingsBtn','compass','layersBtn','fixed'].filter(id=>!$(id).hidden).map(id=>$(id).getBoundingClientRect()));
+};
+{ const o=new ResizeObserver(keepFree); for(const id of ['chip','status','fixed']) o.observe($(id)); addEventListener('resize',keepFree); }
+// layers popover below the layers button (and below a warning); a tap anywhere else closes it
 function showLayers(on){
   $('layers').hidden=!on; $('layersBtn').setAttribute('aria-expanded',on);
-  if(on){ const b=$('layersBtn').getBoundingClientRect(); $('layers').style.top=`${b.bottom+8}px`; }
+  if(on) $('layers').style.setProperty('--below',`${Math.round($('layersBtn').getBoundingClientRect().bottom)}px`);
 }
 $('layersBtn').onclick=()=>showLayers($('layers').hidden);
 document.addEventListener('pointerdown',e=>{ if(!$('layers').hidden&&!e.target.closest('#layers,#layersBtn')) showLayers(false); },true);

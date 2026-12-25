@@ -7,7 +7,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml"><!-- declared, so browsers do not probe /favicon.ico (404s can trip CrowdSec) -->
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#8FB4D6">
+<meta name="theme-color" content="#F7F7F7">
 <meta name="apple-mobile-web-app-title" content="Slopefinder">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -15,11 +15,10 @@
 <canvas id="c" aria-label="Panorama mit eingefärbten Steilhängen"></canvas>
 
 <div class="bar">
-  <button id="chip" class="chip" aria-label="Lawinenbericht öffnen"><span id="chipLvl" class="lvl">·</span><span id="chipTxt" class="txt">Lagebericht wird geladen…</span><span id="chipSym" class="syms" hidden></span></button>
+  <button id="chip" class="chip" aria-label="Lawinenbericht öffnen"><span id="chipLvl" class="lvl">·</span><span id="chipTxt" class="txt">Lagebericht wird geladen…</span><span id="chipSym" class="syms" hidden></span><span id="chipDate" class="date"></span></button>
   <div class="btns">
     <button id="settingsBtn" class="round" aria-label="Einstellungen"><img class="ico" src="icons/ui/settings.svg" alt=""></button>
-    <button id="gps" class="round" aria-label="Meine Position"><img class="ico" src="icons/ui/locate.svg" alt=""></button>
-    <button id="mapBtn" class="round" aria-label="Karte: Standpunkt wählen"><img class="ico" src="icons/ui/map.svg" alt=""></button>
+    <button id="compass" class="compass" aria-label="Zu meinem Standort"><span id="compassSvg" class="round"></span><span id="dirTxt">–</span></button>
     <button id="layersBtn" class="round" aria-label="Ebenen" aria-expanded="false" aria-controls="layers"><img class="ico" src="icons/ui/layers.svg" alt=""></button>
   </div>
 </div>
@@ -42,21 +41,24 @@
   <label class="layer"><span class="sw rampSw"></span><span class="name">Günstig / ungünstig<small>Erfahrene · Munter</small></span><input id="rating" type="checkbox"></label>
   <label class="layer"><span class="sw rampSw"></span><span class="name">Günstig / ungünstig<small>Einsteiger · 5° strenger</small></span><input id="ratingB" type="checkbox"></label>
   <label class="layer"><span class="sw" style="background:linear-gradient(to right,var(--s1) 33%,var(--s2) 33% 67%,var(--s3) 67%)"></span><span class="name">SLABS-Risiko<small>Modell von Skitourenguru/SLF</small></span><input id="ratingS" type="checkbox"></label>
-  <label class="layer"><span class="sw"><svg viewBox="0 0 34 22" width="34" height="22" fill="none" stroke="#10243A"><path d="M-2 17c8-6 14 2 22-3s10-6 16-5" stroke-width="1.8" opacity=".6"/><path d="M-2 11c7-5 13 1 20-3s11-5 18-4" stroke-width="1" opacity=".4"/><path d="M-2 5c7-4 12 1 19-2s12-4 19-3" stroke-width="1" opacity=".4"/></svg></span><span class="name">Höhenlinien</span><input id="contours" type="checkbox" checked></label>
+  <label class="layer"><span class="sw"><svg viewBox="0 0 34 22" width="34" height="22" fill="none" stroke="#161616"><path d="M-2 17c8-6 14 2 22-3s10-6 16-5" stroke-width="1.8" opacity=".6"/><path d="M-2 11c7-5 13 1 20-3s11-5 18-4" stroke-width="1" opacity=".4"/><path d="M-2 5c7-4 12 1 19-2s12-4 19-3" stroke-width="1" opacity=".4"/></svg></span><span class="name">Höhenlinien</span><input id="contours" type="checkbox" checked></label>
 </div>
 <div id="status" class="status" hidden></div>
 
 <div class="bottom">
   <div id="info" class="card" hidden></div>
-  <div class="lrow">
+  <div id="fixed" class="fixed">
+  <div id="noData" class="nodata" hidden><i></i>keine Höhendaten: nicht geprüft</div>
   <div id="legend" class="card legend">
     <span class="lg-slope"><b style="color:var(--c30)">■</b> 30–35°</span><span class="lg-slope"><b style="color:var(--c35)">■</b> 35–40°</span><span class="lg-slope"><b style="color:var(--c40)">■</b> 40–45°</span><span class="lg-slope"><b style="color:var(--c45)">■</b> &gt;45°</span>
     <span class="lg-rating rscale" hidden><i id="ramp"></i><span><span>0</span><span>1</span><span>2</span><span>3</span></span><span><span>günstig</span><span>grenzwertig</span><span>ungünstig</span></span></span>
     <span class="lg-slabs rscale" hidden><span style="font-size:12px"><span><b style="color:var(--s1)">■</b> 1–2,5×</span><span><b style="color:var(--s2)">■</b> 2,5–6,7×</span><span><b style="color:var(--s3)">■</b> &gt;6,7×</span></span><span class="unit">× Durchschnittsrisiko</span></span>
   </div>
-  <div id="compass" class="compass" role="img" aria-label="Blickrichtung"><span id="compassSvg"></span><span id="dirTxt">–</span></div>
+  <div class="row">
+    <button id="mapBtn" class="pos" aria-label="Karte: Standpunkt wählen"><img src="icons/ui/pin.svg" width="18" height="18" alt=""><span id="posTxt"></span></button>
   </div>
   <button id="about" class="fine">Prototyp · Hänge können steiler sein als dargestellt · Grenzen &amp; Quellen</button>
+  </div>
 </div>
 
 <dialog id="bull" class="sheet" tabindex="-1"></dialog>

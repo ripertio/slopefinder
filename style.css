@@ -1,29 +1,40 @@
-:root{--ink:#10243A;--ink2:#4A5A6C;--tile:#EEF2F7;--c30:#F2D43D;--c35:#F28C28;--c40:#E0342B;--c45:#8E3BB5;--good:#4DAA57;--s1:#4DAA57;--s2:#F28C28;--s3:#E0342B}
+:root{
+  --here:#CFE4FF;--here-ink:#0B4A94;--away:#E6E6E6;--away-ink:#6A6A6A; /* compass: viewpoint is / is not my location */
+  --bg:#F7F7F7;--ink:#161616;--ink2:#5C5C5C;--tile:#F0F0F0;--card:#fff;
+  --shadow:0 2px 12px #00000024;
+  --edge:16px;--gap:8px;--btn:48px;            /* distance to the screen edge, between parts, size of round buttons */
+  --safe-t:max(var(--edge),env(safe-area-inset-top));--safe-b:max(12px,env(safe-area-inset-bottom));
+  --safe-l:max(var(--edge),env(safe-area-inset-left));--safe-r:max(var(--edge),env(safe-area-inset-right));
+  --chip-bottom:92px;--free-top:120px;--free-bottom:170px;        /* taken by chip/warning and legend, measured in app.js */
+  /* layer colours --c30..--c45, --s1..--s3, --ramp are set from js/theme.js */
+}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden}
-body{font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:linear-gradient(#7FA7CE,#8FB4D6 40%,#B4C6DA 70%)}
+body{font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
 button,input,select{font:inherit;color:var(--ink)}
 button{cursor:pointer}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
 canvas:active{cursor:grabbing}
 
-/* top bar: bulletin chip left, buttons right */
-.bar{position:fixed;top:max(16px,env(safe-area-inset-top));left:16px;right:16px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+/* top: bulletin chip left; settings, compass (= my location), layers in one column on the right */
+.btns{display:flex;flex-direction:column;align-items:center;gap:var(--gap);flex:none}
+.bar{position:fixed;top:var(--safe-t);left:var(--safe-l);right:var(--safe-r);display:flex;justify-content:space-between;align-items:flex-start;gap:var(--gap);pointer-events:none}
 .bar>*{pointer-events:auto}
-.chip{height:44px;min-width:0;border:0;border-radius:22px;background:#fff;padding:0 14px 0 10px;display:flex;align-items:center;gap:8px;font-size:14px;box-shadow:0 1px 4px #10243a26}
+.chip{max-width:262px;min-height:var(--btn);flex-wrap:wrap;justify-content:center;row-gap:0;min-width:0;border:0;border-radius:22px;background:#fff;padding:5px 12px;display:flex;align-items:center;gap:8px;font-size:14px;box-shadow:var(--shadow)}
+.chip .date{flex-basis:100%;text-align:center;font-size:11px;line-height:16px;color:var(--ink2)}
 .chip .txt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* EAWS-style symbols in the chip: level bar, problem icon, aspect rose, elevation */
-.chip.sym{height:auto;min-height:44px;border-radius:16px;padding:5px 12px 5px 6px;gap:6px}
-.chip.sym .lvl{width:16px;height:46px;line-height:46px;border-radius:4px;font-size:12px}
+.chip.sym{border-radius:18px;padding:5px 10px;column-gap:5px}
+.chip.sym .lvl{width:16px;height:36px;line-height:36px;border-radius:4px;font-size:12px}
 .syms{display:flex;align-items:center;gap:6px}
 .syms[hidden]{display:none} /* else old symbols stay when the bulletin is missing or expired */
 .syms img{width:40px;height:40px;display:block}
+.chip .syms img,.chip .syms svg{width:38px;height:38px}
 .syms .pname{font-size:12px;font-weight:600;max-width:72px;white-space:normal;line-height:1.15;text-align:left}
 .syms .elev{display:flex;align-items:center;gap:2px;font-size:13px;font-weight:700;color:var(--ink);white-space:nowrap}
 .syms .more{font-size:12px;font-weight:600;color:var(--ink2)}
 .lvl{flex:none;width:24px;height:24px;border-radius:6px;font-weight:700;line-height:24px;text-align:center;background:#D5DFEB}
-.round{flex:none;width:44px;height:44px;border:0;border-radius:22px;background:#fff;font-size:22px;line-height:44px;padding:0;box-shadow:0 1px 4px #10243a26}
-.btns{display:flex;flex-direction:column;gap:8px;flex:none} /* one column on the right */
+.round{flex:none;width:var(--btn);height:var(--btn);border:0;border-radius:50%;background:var(--card);font-size:22px;line-height:44px;padding:0;box-shadow:var(--shadow)}
 .round[aria-expanded="true"],.round[aria-pressed="true"]{background:var(--ink)}
 .round[aria-expanded="true"] .ico,.round[aria-pressed="true"] .ico{filter:invert(1)}
 .mapview{position:fixed;inset:0;z-index:10;background:#E8ECEF;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -32,10 +43,10 @@ canvas:active{cursor:grabbing}
 .maptiles{z-index:0} /* own stacking context: tile z-index stays below the marks and buttons */
 .maptiles img{position:absolute;max-width:none;pointer-events:none}
 .mapmarks{pointer-events:none;width:100%;height:100%}
-.mapbtns{position:absolute;top:max(16px,env(safe-area-inset-top));right:16px;display:flex;flex-direction:column;gap:8px}
+.mapbtns{position:absolute;top:var(--safe-t);right:var(--safe-r);display:flex;flex-direction:column;gap:8px}
 .mapbtns .round{font-size:24px;font-weight:300}
 .maphint{position:absolute;top:max(16px,env(safe-area-inset-top));left:16px;right:76px;background:#fffe;border-radius:14px;padding:8px 12px;font-size:13px;width:max-content;max-width:calc(100% - 92px)}
-.mapcard{position:absolute;left:16px;right:16px;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 22px);max-width:420px;margin:0 auto;display:flex;align-items:center;gap:10px;box-shadow:0 1px 4px #10243a26}
+.mapcard{position:absolute;left:16px;right:16px;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 22px);max-width:420px;margin:0 auto;display:flex;align-items:center;gap:10px;box-shadow:var(--shadow)}
 .mapcard[hidden]{display:none}
 .mapcard .where{flex:1;line-height:1.35}
 .mapcard button{border:0;border-radius:12px;background:var(--ink);color:#fff;padding:10px 12px;font-weight:600;white-space:nowrap}
@@ -43,49 +54,59 @@ canvas:active{cursor:grabbing}
 .mapcard button[hidden]{display:none}
 .mapattr{position:absolute;right:0;bottom:0;background:#fffc;font-size:10.5px;padding:2px 6px;border-top-left-radius:6px;color:var(--ink2)}
 .mapattr a{color:inherit}
-.layers{position:fixed;right:16px;width:min(280px,calc(100% - 32px));padding:6px;z-index:5;display:flex;flex-direction:column}
+.layers{--top:calc(max(var(--below,0px),var(--free-top)) + var(--gap));position:fixed;right:var(--safe-r);top:var(--top);max-height:calc(100dvh - var(--top) - var(--free-bottom) - var(--gap));overflow:auto;width:min(280px,calc(100% - 32px));padding:6px;z-index:5;display:flex;flex-direction:column;box-shadow:var(--shadow)}
 .layers[hidden]{display:none}
 .layer{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;cursor:pointer;color:var(--ink)}
 .layer:active{background:var(--tile)}
 .layer .sw{width:34px;height:22px;border-radius:6px;flex:none;background:var(--tile);overflow:hidden}
 .layer .name{flex:1;line-height:1.2}
 .layer small{display:block;font-size:12px;color:var(--ink2)}
-.layer input{appearance:none;-webkit-appearance:none;width:38px;height:22px;border-radius:11px;background:#C9D3DE;margin:0;position:relative;flex:none;transition:background .15s}
-.layer input::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:9px;background:#fff;box-shadow:0 1px 2px #10243a40;transition:left .15s}
+.layer input{appearance:none;-webkit-appearance:none;width:38px;height:22px;border-radius:11px;background:#CFCFCF;margin:0;position:relative;flex:none;transition:background .15s}
+.layer input::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:9px;background:#fff;box-shadow:0 1px 2px #00000040;transition:left .15s}
 .layer input:checked{background:var(--ink)}
 .layer input:checked::after{left:18px}
 .round{display:flex;align-items:center;justify-content:center;color:var(--ink)}
 .ico{width:22px;height:22px;display:block} /* icons/ui/*.svg */
-.status{position:fixed;z-index:11;top:calc(max(16px,env(safe-area-inset-top)) + 56px);left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);background:#fffe;border-radius:14px;padding:6px 12px;font-size:13px;text-align:center}
+.status{position:fixed;z-index:11;top:calc(var(--chip-bottom) + var(--gap));left:var(--safe-l);right:calc(var(--safe-r) + 78px);width:fit-content;background:#fffe;border-radius:14px;padding:6px 12px;font-size:13px;text-align:center;box-shadow:var(--shadow)}
 
-/* bottom: tap info, legend, direction bar */
-.bottom{position:fixed;left:16px;right:16px;bottom:max(20px,env(safe-area-inset-bottom));max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:10px;pointer-events:none}
-.bottom>*{pointer-events:auto}
+/* bottom: tap info, no-data key, legend, then layers - position - GPS */
+.bottom{position:fixed;left:var(--safe-l);right:var(--safe-r);bottom:var(--safe-b);display:flex;flex-direction:column;align-items:center;gap:var(--gap);pointer-events:none}
+.fixed{width:100%;display:flex;flex-direction:column;align-items:center;gap:var(--gap)}
+.bottom button,.bottom .card{pointer-events:auto}
+.bottom .card{width:100%;max-width:440px;box-shadow:var(--shadow)}
+.row{width:100%;display:flex;justify-content:center}
+.pos{min-width:0;min-height:44px;border:0;border-radius:22px;background:var(--card);box-shadow:var(--shadow);padding:0 12px 0 9px;display:flex;align-items:center;gap:5px;font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.nodata{display:flex;align-items:center;gap:7px;background:var(--card);border-radius:12px;padding:5px 11px;font-size:12px;box-shadow:var(--shadow)}
+.nodata[hidden]{display:none}
+.nodata i{width:26px;height:14px;border-radius:3px;border:1px solid #464646;background:repeating-linear-gradient(-45deg,#464646 0 2px,#fff 2px 6px)}
 .card{background:#fff;border-radius:14px;padding:12px;font-size:13px}
 .legend{display:flex;justify-content:space-between;gap:6px}
 .legend b{font-weight:400}
 .legend[hidden],.legend [hidden]{display:none}
-/* compass: rose with the part of the horizon on screen in blue, turning with the view */
-/* one row at the bottom: legend, compass */
 #info.go{cursor:pointer}
 .gohint{display:block;margin-top:4px;font-weight:700;color:var(--ink)}
-.lrow{display:flex;gap:8px;align-items:stretch;justify-content:center}
 /* fixed text width, so the chip does not change size while turning ('NW 359°' is the longest) */
-#dirTxt{display:inline-block;width:4.6em;text-align:center;font-variant-numeric:tabular-nums}
-.lrow .legend{flex:1;min-width:0;padding:10px;font-size:12px;align-items:center}
+#dirTxt{display:block;width:5.4em;background:var(--face);border-radius:11px;padding:2px 0;font-size:12px;box-shadow:var(--shadow);text-align:center;font-variant-numeric:tabular-nums}
+.legend{padding:9px 12px;font-size:12px;align-items:center}
 .rscale{flex:1;display:flex;flex-direction:column;gap:2px;font-size:10.5px;line-height:1.1}
-.rscale i{display:block;height:8px;border-radius:4px}
+.rscale i{display:block;height:8px;border-radius:4px;background:var(--ramp)}
+.rampSw{background:var(--ramp)!important}
 .rscale>span{display:flex;justify-content:space-between}
 .rscale>span:last-child{padding:0 6%}
 .rscale>.unit:last-child{justify-content:center}
-.compass{flex:none;display:flex;align-items:center;gap:5px;background:#fff;border-radius:14px;padding:4px 10px 4px 4px;font-size:13px;font-weight:700;color:var(--ink);white-space:nowrap}
+.compass{flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;border:0;padding:0;background:none;white-space:nowrap;
+  --face:var(--away);color:var(--away-ink)}
+.compass.here{--face:var(--here);color:var(--here-ink)}
+.compass .round{background:var(--face)}
+.compass:not(.here) svg{opacity:.62}
 .compass svg{display:block}
-.fine{background:none;border:0;padding:0;font-size:11px;color:var(--ink);opacity:.8;text-decoration:underline;text-underline-offset:2px}
+.fine{background:#ffffffe0;border:0;border-radius:10px;padding:3px 10px;font-size:11px;color:var(--ink);text-decoration:underline;text-underline-offset:2px}
 
 /* sheets (bulletin, settings) */
-dialog.sheet{border:0;border-radius:22px;padding:22px;width:calc(100% - 32px);max-width:420px;max-height:calc(100dvh - 32px);overflow:auto;
-  margin:auto auto max(16px,env(safe-area-inset-bottom));color:var(--ink);background:#fff}
-dialog.sheet::backdrop{background:#3F566EE6}
+dialog.sheet{border:0;border-radius:22px;padding:22px;width:calc(100% - 32px);max-width:420px;overflow:auto;
+  max-height:max(220px,calc(100dvh - var(--free-top) - var(--free-bottom) - 2*var(--gap)));
+  margin:auto auto calc(var(--free-bottom) + var(--gap));color:var(--ink);background:var(--card);box-shadow:0 4px 30px #0003}
+dialog.sheet::backdrop{background:transparent} /* legend and warnings keep their colours */
 dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first control */
 .sheet>*+*{margin-top:14px}
 .label{font-size:13px;color:var(--ink2)}
@@ -122,3 +143,17 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
 .warn{background:#FFF1C9;border-radius:12px;padding:10px 12px;font-size:14px}
 .hint{font-size:13px;color:var(--ink2);margin:4px 0 0}
 .offline{border-top:1px solid var(--tile);padding-top:14px}
+
+/* phone in landscape: one row at the bottom, menus beside the chip instead of below it */
+@media (orientation:landscape) and (max-height:500px){
+  .fixed{flex-flow:row wrap;justify-content:center}
+  .nodata{order:-1;margin:0 calc(50% - 130px)} /* own line above the legend */
+  .bottom .legend{width:290px;padding:6px 12px;min-height:44px}
+  .row{width:auto}
+  .fine{max-width:178px;min-height:44px;line-height:1.25}
+  .status{right:auto;max-width:262px}
+  .layers{--top:var(--safe-t);right:calc(var(--safe-r) + 78px)}
+  .layer{padding:7px 10px}
+  dialog.sheet{margin:var(--safe-t) var(--safe-r) auto auto;width:min(420px,calc(100% - var(--safe-l) - var(--safe-r) - 262px - var(--gap)));
+    max-height:calc(100dvh - var(--safe-t) - var(--free-bottom) - var(--gap))}
+}

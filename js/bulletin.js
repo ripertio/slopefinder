@@ -103,7 +103,15 @@ function setLevel(node,n,unknown){
 // an expired (stored) bulletin is shown for information but never used to filter slopes
 export const usableBulletin=()=>bulletin&&!bulletin.expired?bulletin:null;
 const published=b=>Date.parse(b.b.publicationTime)||b.fetchedAt;
+// always visible in the chip: when the bulletin was published and until when it is valid
+const dayTime=t=>new Date(t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+function dateText(){
+  if(!bulletin) return 'alle Steilhänge gelten als kritisch';
+  const day=new Date(published(bulletin)||Date.parse(bulletin.b.validTime.startTime)).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'});
+  return `vom ${day} · ${bulletin.expired?'abgelaufen':'gültig bis'} ${dayTime(bulletin.b.validTime.endTime)}`;
+}
 function updateChip(){
+  $('chipDate').textContent=dateText();
   if(!bulletin){
     setLevel($('chipLvl'),0,'!'); $('chipTxt').textContent='Kein gültiger Lagebericht';
   }else if(bulletin.expired){

@@ -4,25 +4,20 @@ import {$,DE,fmt,el,load,save,hasSymbol,tpl} from './util.js';
 import {NAMES,aspectName,munter,slabs} from './risk.js';
 import {MAXD,zoomFor,sourceNote,move,terrain,elevBest,maxSlopeAt,msa40At} from './terrain.js';
 import {usableBulletin,problemHits} from './bulletin.js';
+import {mix,LAYERS,rampRGB,RELIEF,RIDGES,RIDGE_MIN_JUMP,CONTOURS,NO_DATA,LABELS,SKYLINE_AT} from './theme.js';
 
 // panorama image covers TOP..BOTTOM degrees; the screen shows a VIEW-degree window of it that can be moved up and down
 const PPD=8, TOP=60, BOTTOM=-60, VIEW=70, W=360*PPD, H=(TOP-BOTTOM)*PPD, R=6371000;
 let cv, g; // canvas and its context, set by initPanorama
-let pano, relief, rated, ratedFor=null, contours, contourPts=new Map(), hits, peaks=[], view={az:225,el:-5}; // default: south-west, centre 5° below the horizon
+let pano, relief, rated, ratedFor=null, contourLines, contourPts=new Map(), hits, peaks=[],
+  gaps,  // per column [{top,bottom}]: directions where elevation data is missing
+  ridges, view={az:225,el:-5}; // default: south-west, centre 5° below the horizon
 let layer=null, contoursOn=true; // colour layer 'slopes' | 'expert' | 'beginner' | 'slabs' | null
 const ratingVariant=()=>layer==='slopes'?null:layer;
 const clampEl=el=>Math.max(BOTTOM+VIEW/2,Math.min(TOP-VIEW/2,el));
 
-// ---- names and colours of the risk layers ----
-const SLABS_RGB=[null,[77,170,87],[242,140,40],[224,52,43]]; // by class, fixed steps (--s1..--s3 in the CSS)
+// ---- names of the risk layers (colours: theme.js) ----
 export const RATING_NAME=['unter 30°','günstig','grenzwertig','ungünstig'];
-// risk value 0..3 (0-1 günstig, 1-2 grenzwertig, 2-3 ungünstig) as a continuous colour ramp
-export const RAMP=[[0,[34,130,70]],[.9,[150,196,70]],[1.25,[245,190,45]],[1.75,[240,120,35]],[2.2,[220,45,40]],[3,[125,18,38]]];
-function rampRGB(x){
-  x=Math.max(0,Math.min(3,x));
-  for(let i=1;i<RAMP.length;i++) if(x<=RAMP[i][0]){ const [a,ca]=RAMP[i-1], [b,cb]=RAMP[i]; return mix(ca,cb,(x-a)/(b-a)); }
-  return RAMP[RAMP.length-1][1];
-}
 export function ratingText(rt){
   if(rt.slabs) return `SLABS: ${fmt(rt.rr,rt.rr<1?2:1)}× Durchschnittsrisiko, Stufe ${rt.dl}, Hangneigung (85 % im Umkreis von 40 m) ${Math.round(rt.msa)}°, ${rt.dce>=960?'tief in':rt.dce>=0?`${Math.round(rt.dce)} m in`:`${Math.round(-rt.dce)} m außerhalb`} der kritischen Höhe, Exposition ${rt.aof?'kritisch':'nicht kritisch'}`;
   return `${rt.cls?RATING_NAME[rt.cls]:`unter ${rt.cut}°`}${rt.cls?` (${fmt(rt.risk,1)} von 3)`:''}: Stufe ${fmt(rt.L,1)}${rt.m<.5?' (außerhalb Kernzone)':''}, steilste Stelle im Umkreis von ${rt.r} m ${Math.round(rt.msa)}°, Grenze ${fmt(rt.limit,1)}° (${rt.beginner?'Einsteiger':'Erfahrene'})`;
@@ -32,66 +27,105 @@ export const munterAt=(b,la,lo,z,h,aspect,beginner)=>munter({bulletin:b,h,aspect
 export const slabsAt=(b,la,lo,z,h,aspect)=>slabs({bulletin:b,h,aspect,msa40:()=>msa40At(la,lo,z)});
 
 // ---- panorama ----
-const SNOW=[241,245,249], SHADOW=[124,148,178], HAZE=[180,198,218];
-const mix=(a,b,t)=>a.map((v,i)=>v*(1-t)+b[i]*t);
 // filter: which slopes 'Hangneigung' colours {mode,minEl,aspects}; bulletin: the valid one, or null
 export function colour(t,h,d,rt,rateOn,filter,bulletin){
-  // winter relief: snow lit from the north-west, shadowed faces turn blue-grey with steepness
-  const lit=Math.cos((t.aspect-315)*Math.PI/180), k=Math.min(1,t.slope/35);
-  const light=Math.max(0,Math.min(1,.8+.3*lit*k));
-  let c=mix(SHADOW,SNOW,light);
-  const haze=Math.min(.65,d/MAXD*.8), plain=mix(c,HAZE,haze); // relief only, for the layer switched off
+  // relief lit from the north-west, 45° high (hill shading): 1 = faces the light, 0 = turned away
+  const lit=Math.cos((t.aspect-315)*Math.PI/180), sl=t.slope*Math.PI/180;
+  const light=Math.max(0,Math.min(1,Math.SQRT1_2*(Math.cos(sl)+Math.sin(sl)*lit)/RELIEF.full));
+  const near=RELIEF.shade+(RELIEF.lit-RELIEF.shade)*light, grey=near+(RELIEF.far-near)*Math.min(RELIEF.haze,d/MAXD*.8);
+  const plain=[grey,grey,grey];
   const mode=filter.mode, a=aspectName(t.aspect);
   // without a bulletin, show all steep slopes rather than none
   const hot=mode==='slope' || (mode==='manual' ? h>=filter.minEl && filter.aspects.includes(a)
     : !bulletin || (bulletin.b.avalancheProblems||[]).some(p=>problemHits(p,h,a)));
-  const steep=t.slope>=30&&(t.slope<35?[242,212,61]:t.slope<40?[242,140,40]:t.slope<45?[224,52,43]:[142,59,181]).map(v=>v*(.75+.25*light));
-  // günstig / grenzwertig / ungünstig layer; white where the slope area stays under 30°.
+  // layer colours: the legend colour on lit slopes, darker on shaded ones, so the relief stays visible; no haze
+  const shaded=c=>{ const f=RELIEF.colourShade+(1-RELIEF.colourShade)*light; return c.map(v=>v*f); };
+  const steep=t.slope>=30&&shaded(LAYERS.slopes[t.slope<35?0:t.slope<40?1:t.slope<45?2:3]);
+  // günstig / grenzwertig / ungünstig layer; grey where the slope area stays under 30°.
   // Without a valid bulletin (rt null) it shows all steep slopes.
   let rc=null;
-  if(rateOn) rc=mix(rt?(rt.cls?(rt.slabs?SLABS_RGB[rt.cls]:rampRGB(rt.risk)).map(v=>v*(.75+.25*light)):c):steep||c,HAZE,haze);
-  if(hot&&steep) c=steep;
-  return [mix(c,HAZE,haze),plain,rc];
+  if(rateOn) rc=rt?(rt.cls?shaded(rt.slabs?LAYERS.slabs[rt.cls-1]:rampRGB(rt.risk)):plain):steep||plain;
+  return [hot&&steep?steep:plain,plain,rc];
 }
 
 function renderPanorama(lat,lon,filter){
   const eye=elevBest(lat,lon,zoomFor(0)).h+10;
-  const lines=new ImageData(W,H);
-  contourPts=new Map(); // level -> Map(col -> [{row,d}]), for the labels
-  hits=new Array(W);
+  contourPts=new Map(); // level -> Map(col -> [{row,y,d}])
+  hits=new Array(W); gaps=new Array(W);
+  const horizon=TOP*PPD;
   for(let col=0;col<W;col++){
-    const az=col/PPD; let lowest=H, prev=NaN; hits[col]=[]; // prev: height of the last visible sample
+    const az=col/PPD; let lowest=H, prev=NaN, prevY=0; hits[col]=[]; gaps[col]=[]; // prev: height of the last visible sample
+    // missing: no data since the last visible sample; dip: how far the terrain falls behind it (hidden)
+    let missing=!Number.isFinite(eye), dip=0, last=null;
     for(let d=8;d<MAXD;d+=Math.max(3,d*.004)){ // fine steps (half a screen pixel), or terrain turns into blocks and thin ridges get skipped
       const [la,lo]=move(lat,lon,az,d), {h,z}=elevBest(la,lo,zoomFor(d));
-      if(z<0) continue; // no data at all: leave a gap, reported as missing tiles
+      if(z<0){ missing=true; continue; } // no data at all: marked below, and reported as missing tiles
       const drop=d*d/(2*R)*.87;
       const ang=Math.atan((h-drop-eye)/d)*180/Math.PI;
-      const row=Math.max(0,Math.round((TOP-ang)*PPD));
-      if(!(row<lowest)){ if(row>lowest+1) prev=NaN; continue; } // hidden behind nearer terrain: no contour across the gap
+      const y=(TOP-ang)*PPD, row=Math.max(0,Math.round(y));
+      if(!(row<lowest)){ if(row>lowest+1) prev=NaN; if(last){ if(y<last.y) last.y=y; else if(y-last.y>dip) dip=y-last.y; } continue; } // hidden behind nearer terrain: no contour across the gap
       const t=terrain(la,lo,z);
-      if(!Number.isFinite(t.slope)) continue; // slope unknown (tile edge): never draw it as uncoloured, i.e. "safe"
+      if(!Number.isFinite(t.slope)){ missing=true; continue; } // slope unknown (tile edge): never draw it as uncoloured, i.e. "safe"
       // contour line where the visible surface crosses a 100 m level; 100 m lines fade out from 6 to 12 km
       // (they get too dense to read), 500 m lines stay
       if(Number.isFinite(prev)&&lowest<H&&Math.floor(h/100)!==Math.floor(prev/100)){
         const major=Math.floor(h/500)!==Math.floor(prev/500);
-        const a=major?.6:.4*Math.min(1,Math.max(0,(12000-d)/6000));
-        if(a>0){
-          lines.data.set([16,36,58,Math.round(a*255)],((lowest-1)*W+col)*4);
+        if(major||d<12000){
           const top=Math.max(h,prev), level=major?Math.floor(top/500)*500:Math.floor(top/100)*100;
           if(!contourPts.has(level)) contourPts.set(level,new Map());
           const byCol=contourPts.get(level); if(!byCol.has(col)) byCol.set(col,[]);
-          byCol.get(col).push({row:lowest-1,d});
+          const f=(level-prev)/(h-prev); // where between the two samples
+          byCol.get(col).push({row:lowest-1,y:prevY+(y-prevY)*Math.max(0,Math.min(1,f)),d});
         }
       }
-      prev=h;
-      hits[col].push({top:row,bottom:lowest,h,d,la,lo,z,rt:null,...t});
-      lowest=row;
+      prev=h; prevY=y;
+      // after missing data the rows in between are unknown, not part of the terrain behind
+      let bottom=lowest;
+      if(missing&&lowest-row>1){ gaps[col].push({top:row+1,bottom:lowest}); bottom=row+1; }
+      last={top:row,bottom,y,dip,h,d,la,lo,z,rt:null,...t}; hits[col].push(last);
+      lowest=row; missing=false; dip=0;
     }
+    // no data up to the end of the view: terrain of unknown height could stand there
+    if(missing) gaps[col].push({top:Math.max(0,Math.min(horizon,lowest-10)),bottom:lowest});
   }
-  contours=new OffscreenCanvas(W,H);
-  contours.getContext('2d').putImageData(lines,0,0);
+  contourLines=linkContours(); ridges=findRidges();
   paint(filter);
 }
+// Contour points of neighbouring columns joined to lines, per column [y, y in the next column, style in CONTOURS.lines]
+function linkContours(){
+  const out=Array.from({length:W},()=>[]);
+  for(const [level,byCol] of contourPts) for(const [col,pts] of byCol){
+    const next=byCol.get((col+1)%W); if(!next) continue;
+    for(const p of pts){
+      let best=null, dist=5;
+      for(const n of next){ const q=Math.abs(n.y-p.y); if(q<dist&&n.d/p.d<1.25&&p.d/n.d<1.25){ dist=q; best=n; } }
+      if(best) out[col].push([p.y,best.y,level%500===0?0:p.d<8000?1:2]);
+    }
+  }
+  return out;
+}
+// Lines along the edges where nearer terrain hides what is behind it, per column [y, y in the next column, kind].
+// Kind = index in RIDGES: 0 skyline, then by the jump in distance.
+function findRidges(){
+  const edges=hits.map((list,col)=>list.map((a,i)=>{
+    const b=list[i+1];
+    if(!b) return gaps[col].some(q=>q.bottom===a.top)?null:{y:a.y,d:a.d,kind:0};
+    if(b.d-a.d<RIDGE_MIN_JUMP) return null;
+    const kind=RIDGES.findIndex((r,k)=>k&&b.d/a.d>=r.ratio&&b.dip>=r.dip);
+    return kind>0?{y:a.y,d:a.d,kind}:null;
+  }).filter(Boolean));
+  return edges.map((list,col)=>{
+    const next=edges[(col+1)%W], out=[];
+    for(const e of list){
+      let best=null, dist=e.kind?4:Infinity; // the skyline never breaks, other lines need a close neighbour at a similar distance
+      for(const n of next) if(e.kind?n.d/e.d<1.25&&e.d/n.d<1.25:n.kind===0){ const q=Math.abs(n.y-e.y); if(q<dist){ dist=q; best=n; } }
+      if(best) out.push([e.y,best.y,e.kind]);
+    }
+    return out;
+  });
+}
+// does the picture contain directions without elevation data?
+export const hasGaps=()=>!!gaps&&gaps.some(list=>list.length);
 // colours the stored samples (hits) into the images; a layer or filter change only repaints (~0.5 s),
 // the ray casting above (~2.5 s) runs only for a new position or new tiles
 function paint(filter){
@@ -103,6 +137,10 @@ function paint(filter){
     s.rt=!rb?null:variant==='slabs'?slabsAt(rb.b,s.la,s.lo,s.z,s.h,s.aspect):munterAt(rb.b,s.la,s.lo,s.z,s.h,s.aspect,beginner);
     const [c,p,q]=colour(s,s.h,s.d,s.rt,!!variant,filter,bulletin);
     for(let y=s.top;y<s.bottom;y++){ const o=(y*W+col)*4; put(img.data,o,c); put(bare.data,o,p); if(q) put(rateImg.data,o,q); }
+  }
+  for(let col=0;col<W;col++) for(const s of gaps[col]) for(let y=s.top;y<s.bottom;y++){
+    const o=(y*W+col)*4, c=(col+y)%NO_DATA.period<NO_DATA.width?NO_DATA.stripe:NO_DATA.ground;
+    put(img.data,o,c); put(bare.data,o,c); if(rateImg) put(rateImg.data,o,c);
   }
   pano=new OffscreenCanvas(W,H);
   pano.getContext('2d').putImageData(img,0,0);
@@ -176,11 +214,11 @@ export const viewDirection=()=>({az:view.az,fov:Math.min(359,cv.clientWidth/scal
 export function updateDir(){
   const az=((view.az%360)+360)%360, i=Math.round(az/45)%8;
   $('dirTxt').textContent=`${DE[NAMES[i]]} ${Math.round(az)%360}°`;
-  $('compass').setAttribute('aria-label',`Blickrichtung ${DE[NAMES[i]]}, ${Math.round(az)%360} Grad`);
+  $('compass').setAttribute('aria-label',`Zu meinem Standort. Blickrichtung ${DE[NAMES[i]]}, ${Math.round(az)%360} Grad`);
   // icons/ui/compass.svg: blue wedge = horizontal field of view on screen, needle = view direction
   if(!hasSymbol('compass')) return;
   let c=$('compassSvg').firstChild;
-  if(!c){ c=tpl('compass',34,34); $('compassSvg').append(c); }
+  if(!c){ c=tpl('compass',44,44); $('compassSvg').append(c); }
   const {fov}=viewDirection(), R=30, p=(a,r)=>`${(32+r*Math.sin(a*Math.PI/180)).toFixed(1)},${(32-r*Math.cos(a*Math.PI/180)).toFixed(1)}`;
   c.$('view').setAttribute('d',`M32,32 L${p(az-fov/2,R)} A${R},${R} 0 ${fov>180?1:0} 1 ${p(az+fov/2,R)} Z`);
   c.$('needle').setAttribute('transform',`rotate(${az.toFixed(1)} 32 32)`);
@@ -195,35 +233,72 @@ export function draw(){
   // +1 px overlap hides the hairline where the 360° image wraps
   for(let x=((-left%W)+W)%W-W; x<span; x+=W){
     g.drawImage(ratingVariant()&&rated?rated:layer==='slopes'?pano:relief,0,offY(),W,VIEW*PPD,x*s,0,W*s+1,h);
-    if(contours&&contoursOn) g.drawImage(contours,0,offY(),W,VIEW*PPD,x*s,0,W*s+1,h);
   }
-  g.font='600 13px system-ui,sans-serif'; g.textAlign='center'; g.lineJoin='round';
-  const used=[];
+  if(contoursOn) drawLines(contourLines,CONTOURS.lines,s,left,span);
+  drawLines(ridges,RIDGES,s,left,span);
+  if(contoursOn) labelContours(s,w,h,left,[]);
+  drawPeaks(s,w,h,left);
+}
+// lines: per column [y, y in the next column, index in styles]; the first style is drawn last, on top
+function drawLines(lines,styles,s,left,span){
+  const paths=styles.map(()=>new Path2D()), oy=offY();
+  for(let i=-1,first=Math.floor(left);i<=span+1;i++){
+    const x=(first+i+.5-left)*s;
+    for(const [a,b,kind] of lines[((first+i)%W+W)%W]){ paths[kind].moveTo(x,(a-oy)*s); paths[kind].lineTo(x+s,(b-oy)*s); }
+  }
+  g.lineCap='round';
+  for(let k=styles.length-1;k>=0;k--){ g.strokeStyle=styles[k].colour; g.lineWidth=styles[k].width; g.stroke(paths[k]); }
+}
+// Screen areas under cards and buttons (from app.js): peak names and height labels keep clear of them
+let covered=[];
+export function setCovered(rects){ covered=rects; draw(); }
+// What fits of a peak label starting at (x,y): 'full' (name and elevation), 'name', or 'none'. Lengths along the tilted pill
+export function labelText(x,y,full,name,rects){
+  const a=LABELS.angle*Math.PI/180, r=LABELS.height/2;
+  const free=length=>{
+    for(let t=-LABELS.pad;t<=length+LABELS.pad;t+=4){
+      const px=x+t*Math.cos(a), py=y-t*Math.sin(a);
+      if(rects.some(c=>Math.hypot(Math.max(c.left-px,0,px-c.right),Math.max(c.top-py,0,py-c.bottom))<r)) return false;
+    }
+    return true;
+  };
+  return free(full)?'full':free(name)?'name':'none';
+}
+// Peak names: tilted pills that all start at one height, with a line down to the summit. Peaks come highest first;
+// one whose pill would touch a pill already placed is left out.
+function drawPeaks(s,w,h,left){
+  const L=LABELS, a=L.angle*Math.PI/180, room=(L.height+L.gap)/Math.sin(a), shown=[];
   for(const p of peaks){
-    const x=((p.col-left)%W+W)%W*s;
-    const y=(p.row-offY())*s;
-    // skip labels off screen (vertically too, the view can look up and down)
-    if(x>w||y<0||y>h) continue;
-    // label above the peak; near the top edge (under the top bar) below it, so it stays visible
-    const dir=y<100?1:-1, ly=y+dir*(dir>0?44:36);
-    const label=`${p.name} · ${fmt(Math.round(p.h))} m`;
-    // keep the text on screen for peaks near the left or right edge
-    const half=g.measureText(label).width/2+6, lx=Math.min(Math.max(x,half),w-half);
-    // peaks come highest first: a lower peak whose label would overlap one already drawn gets none
-    if(used.some(u=>lx-half<u.r&&lx+half>u.l&&Math.abs(ly-u.y)<18)) continue;
-    used.push({l:lx-half,r:lx+half,y:ly});
-    g.strokeStyle='#10243A'; g.lineWidth=1;
-    g.beginPath(); g.moveTo(x,y); g.lineTo(x,y+dir*30); g.stroke();
-    g.strokeStyle='rgba(255,255,255,.75)'; g.lineWidth=3; g.strokeText(label,lx,ly);
-    g.fillStyle='#10243A'; g.fillText(label,lx,ly);
+    const x=((p.col-left)%W+W)%W*s, y=(p.row-offY())*s;
+    if(x>w||y>h||y<L.minBase+L.clear) continue;
+    if(!shown.some(q=>Math.abs(q.x-x)<room)) shown.push({p,x,y});
   }
-  if(contours&&contoursOn) labelContours(s,w,h,left,used);
+  if(!shown.length) return;
+  const base=Math.max(L.minBase,Math.min(h*L.base,...shown.map(q=>q.y-L.clear)));
+  for(const q of shown){
+    g.font=L.name; q.name=g.measureText(q.p.name).width;
+    g.font=L.elevation; q.elevation=`${fmt(Math.round(q.p.h))} m`; q.full=q.name+6+g.measureText(q.elevation).width;
+    q.text=labelText(q.x,base-L.height/2,q.full,q.name,covered);
+  }
+  const fits=shown.filter(q=>q.text!=='none');
+  g.strokeStyle=L.line; g.lineWidth=L.lineWidth; g.beginPath();
+  for(const q of fits){ g.moveTo(q.x,base); g.lineTo(q.x,q.y); }
+  g.stroke();
+  g.textAlign='left'; g.textBaseline='middle';
+  for(const {p,x,name,full,elevation,text} of fits){
+    const all=text==='full'?full:name;
+    g.save(); g.translate(x,base-L.height/2); g.rotate(-a);
+    g.fillStyle=L.pill; g.beginPath(); g.roundRect(-L.pad,-L.height/2,all+2*L.pad,L.height,L.height/2); g.fill();
+    g.fillStyle=L.ink; if(text==='full'){ g.font=L.elevation; g.fillText(elevation,name+6,1); } g.font=L.name; g.fillText(p.name,0,0);
+    g.restore();
+  }
+  g.textBaseline='alphabetic';
 }
 // height labels on the contour lines: 500 m lines everywhere, 100 m lines within 6 km (where they are fully drawn).
 // Only where the line runs fairly flat for a few pixels (a real line, not a stray crossing), at most one label
 // per height 1 label on a phone (leftmost), 3 on wider screens a third of the width apart, never over a peak label or another height label.
 function labelContours(s,w,h,left,used){
-  g.font='600 11px system-ui,sans-serif'; g.textAlign='center';
+  g.font='600 11px system-ui,sans-serif'; g.textAlign='center'; g.lineJoin='round';
   const levels=[...contourPts.keys()].sort((a,b)=>(b%500===0)-(a%500===0)||b-a); // 500 m lines first
   const firstCol=Math.floor(left), cols=Math.ceil(w/s);
   for(const level of levels){
@@ -236,15 +311,16 @@ function labelContours(s,w,h,left,used){
       const x=i*s; if(x-lastX<gap||x<half||x>w-half) continue;
       for(const p of pts){
         if(!major&&p.d>6000) continue;
-        const y=(p.row-offY())*s; if(y<84||y>h-150) continue; // not under the top bar or the bottom panel
+        const y=(p.row-offY())*s; if(y<84||y>h-20) continue;
+        if(covered.some(c=>x+half>c.left&&x-half<c.right&&y+8>c.top&&y-8<c.bottom)) continue; // not under a card or button
         // the same line a few columns left and right, at about the same height
         const near=c=>(byCol.get(((col+c)%W+W)%W)||[]).some(q=>Math.abs(q.row-p.row)<=3);
         if(!near(-4)||!near(4)) continue;
         const ly=y+4;
         if(used.some(u=>x-half<u.r&&x+half>u.l&&Math.abs(ly-u.y)<16)) continue;
         used.push({l:x-half,r:x+half,y:ly}); lastX=x; count++;
-        g.strokeStyle='rgba(255,255,255,.85)'; g.lineWidth=3; g.strokeText(label,x,ly);
-        g.fillStyle=major?'#10243A':'#4A5A6C'; g.fillText(label,x,ly);
+        g.strokeStyle=CONTOURS.halo; g.lineWidth=3; g.strokeText(label,x,ly);
+        g.fillStyle=major?CONTOURS.label:CONTOURS.labelMinor; g.fillText(label,x,ly);
         break;
       }
     }
@@ -265,14 +341,16 @@ export function setLayer(name,filter){
 export function setContours(on){ contoursOn=on; draw(); }
 export const hideInfo=()=>{ $('info').hidden=true; };
 
-// after a new render: raise the view until the skyline around the viewing direction is on screen
+// after a new render: put the highest skyline around the viewing direction at SKYLINE_AT
 function fitView(){
   let sky=-90;
   for(let a=-25;a<=25;a++){
     const seg=hits[((Math.round((view.az+a)*PPD))%W+W)%W], top=seg[seg.length-1];
     if(top) sky=Math.max(sky,TOP-top.top/PPD);
   }
-  view.el=clampEl(Math.max(-5,sky+6-VIEW/2));
+  // leaves room for the peak names above; on a low screen (landscape) that needs a larger share
+  const at=Math.max(SKYLINE_AT,Math.min(.65,(LABELS.minBase+LABELS.clear+6)/cv.clientHeight));
+  view.el=clampEl(sky+(at-.5)*VIEW);
 }
 const look=(daz,del)=>{ view.az=((view.az+daz)%360+360)%360; view.el=clampEl(view.el+del); $('info').hidden=true; draw(); };
 let infoAt=null; // tapped spot shown on the info card
@@ -293,9 +371,10 @@ export function initPanorama({moveTo}){
     if(moved||!hits) return;
     const s=scale(), col=((Math.round(view.az*PPD+(e.offsetX-cv.clientWidth/2)/s))%W+W)%W, row=e.offsetY/s+offY();
     const h=hits[col].find(q=>row>=q.top&&row<q.bottom);
+    const gap=!h&&gaps[col].some(q=>row>=q.top&&row<q.bottom);
     $('info').hidden=false;
     $('info').textContent=h?`${fmt(Math.round(h.h))} m · ${Math.round(h.slope)}° · Exposition ${DE[aspectName(h.aspect)]} · ${fmt(h.d/1000,1)} km entfernt · ${sourceNote(h.la,h.lo,h.z)}`
-      +(h.rt&&ratingVariant()?` · ${ratingText(h.rt)}`:''):'Himmel';
+      +(h.rt&&ratingVariant()?` · ${ratingText(h.rt)}`:''):gap?'Keine Höhendaten: nicht geprüftes Gelände':'Himmel';
     infoAt=h?[h.la,h.lo]:null;
     $('info').classList.toggle('go',!!h);
     if(h) el('span','Hierhin stellen ›',$('info'),'gohint');
