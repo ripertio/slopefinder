@@ -15,7 +15,7 @@ beforeAll(async () => {
   const bulletin = readFileSync(new URL('../fixtures/bulletin.json', import.meta.url), 'utf8');
   // measure in the middle of the tile: its neighbours are missing
   run(`var b=${bulletin}.bulletins[0]; bulletin={b};
-    var lat=tileLat(${Z},ty+.5), lon=(tx+.5)/2**${Z}*360-180`);
+    var lat=Math.atan(Math.sinh(Math.PI*(1-2*(ty+.5)/2**${Z})))*180/Math.PI, lon=(tx+.5)/2**${Z}*360-180`);
 });
 
 test('decodes the tile and measures slope and aspect', () => {
@@ -32,7 +32,7 @@ test('missing elevation data gives an unknown slope, not a flat one', () => {
 
 // The bulletin says level 2; limit = 50° - 5° x level, beginners 5° stricter, grenzwertig within 5° below.
 describe('rating of the 38° slope', () => {
-  const rate = (aspect, beginner) => run(`rate(lat,lon,${Z},3000,${aspect},${beginner})`);
+  const rate = (aspect, beginner) => run(`munterAt(lat,lon,${Z},3000,${aspect},${beginner})`);
 
   test.each([
     ['experienced, critical aspect', 0, false, 40, 'grenzwertig'],
@@ -48,10 +48,10 @@ describe('rating of the 38° slope', () => {
 });
 
 test('SLABS info gives the multiple of the average risk, without the Munter terms', () => {
-  const text = run(`ratingText(slabs(lat,lon,${Z},3000,0))`);
+  const text = run(`ratingText(slabsAt(lat,lon,${Z},3000,0))`);
   expect(text).toMatch(/^SLABS: [\d.,]+× Durchschnittsrisiko, Stufe 2,/);
   expect(text).not.toMatch(/günstig|grenzwertig|von 3/);
-  expect(run(`ratingText(rate(lat,lon,${Z},3000,0,false))`)).toMatch(/^grenzwertig \(1,6 von 3\)/);
+  expect(run(`ratingText(munterAt(lat,lon,${Z},3000,0,false))`)).toMatch(/^grenzwertig \(1,6 von 3\)/);
 });
 
 test('SLABS colours in three fixed steps, the Munter layers in a continuous ramp', () => {

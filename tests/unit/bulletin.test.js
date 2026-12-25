@@ -40,13 +40,6 @@ test('aspects are written as a range, also across north', () => {
   expect(run("aspectText(['N','S'],' bis ')")).toBe('N, S');
 });
 
-test('the danger level can depend on elevation', () => {
-  run(`var split={dangerRatings:[{mainValue:'low',elevation:{upperBound:'2000'}},
-    {mainValue:'considerable',elevation:{lowerBound:'2000'}}]}`);
-  expect(run('levelAt(split,1999)')).toBe(1);
-  expect(run('levelAt(split,2000)')).toBe(3);
-});
-
 describe('without a usable bulletin all steep slopes are coloured', () => {
   // [slope colours, bare relief, rating layer] for a south slope, which the bulletin does not name
   const colours = slope =>

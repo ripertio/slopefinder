@@ -4,7 +4,7 @@ PeakFinder-style 360° panorama with avalanche-relevant slopes coloured, idea ba
 Chosen approach: rendered panorama from a position (no live camera AR), later an offline-capable PWA.
 
 ## State (22 Dec 2026)
-- `index.html`: single file, no build step. Run: `python3 -m http.server 8000 --bind 127.0.0.1`, open http://localhost:8000
+- `index.html` + `js/risk.js` (native ES module, user 25 Dec 2026), no build step. Run: `python3 -m http.server 8000 --bind 127.0.0.1`, open http://localhost:8000
 - Ray-cast panorama, slope classes 30/35/40/45°, peak names, tap for slope/aspect/elevation
 - Layers button (icons/ui/layers.svg, below ⚙ and locate) opens a popover with switches Hangneigung / Günstig / ungünstig /
   Höhenlinien (user, 23 Dec 2026: layers not in ⚙); tap elsewhere or Esc closes it. ⚙ keeps 'Hangneigung zeigt' (which slopes).
@@ -38,7 +38,7 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
   The two optional-set files (cornices, no_distinct) got viewBox="0 0 600 600" added, else they crop at 40 px.
 - Layer 'Günstig / ungünstig' (switch #rating in the layers popover, localStorage 'rating'; user wanted
   it as a layer, 22 Dec 2026; the two colour layers exclude each other, both off = relief; the rating image 'rated' is only
-  computed while the layer is on. Functions rate/levelAt/coreMembership/maxSlope): own
+  computed while the layer is on. Functions munter/levelAt/coreMembership/maxSlopeTile in js/risk.js): own
   implementation of published Skitourenguru wiki rules (a0004 GRM, a0023 Kernzone, a0055), area-wide, not for routes.
   Level at the point = bulletin level for that elevation (max over day periods), lowered by 1 outside the Kernzone;
   Kernzone = union of problem aspects/elevations, elevation edges logistic (tau 100 m), never below 1400 m, gliding snow
@@ -56,7 +56,7 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
   Limits: one bulletin region (the viewer's) for the whole panorama; no intermediate levels (a0026); no forest; point
   aspect instead of the slope's aspect share; no spontaneous avalanches; far away coarse tiles smooth the slope.
   Rocky summit areas come out ungünstig because the steepest spot within 20 m is often > 45°.
-- Layer 'SLABS-Risiko' (#ratingS, layer key 'slabs', functions slabs/msa40/pctSlopeTile; 23 Dec 2026): own implementation of
+- Layer 'SLABS-Risiko' (#ratingS, layer key 'slabs', functions slabs/msa40Tile/pctSlopeTile in js/risk.js; 23 Dec 2026): own implementation of
   Degraeuwe et al. 2024 (CRST 221, 104169, CC BY 4.0; PDF in data/, gitignored). logit = K + s1(MSA40) + ln4.3*DL + s2(DCE) + ln3.4*AOF.
   s1/s2 are only published as plots: nodes from Table 1 + Fig. 2, monotone cubic, held above 45° / 960 m. Limits from Fig. 3:
   elevated RR >= 2.52, high RR >= 6.73 (RR = ratio to average risk); K calibrated on Fig. 3 (DL1, AOF1, deep inside -> 40°);
@@ -104,6 +104,10 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
 - Fixed test data only, never live data: tests/fixtures (bulletin, regions, peaks), synthetic terrain in tests/support/terrain.js.
   e2e tests import `test` from tests/e2e/test-data.js: fixed clock (15 Jan 2026), all requests answered locally, own tiles/ ignored;
   a request without test data fails the test.
+- `js/risk.js`: Munter and SLABS (munter, slabs, slope windows per tile), pure calculation without page, network or storage; index.html
+  passes bulletin and tile heights in (munterAt, slabsAt). tests/fixtures/risk-results.json records 200 results; after an intended
+  change `UPDATE_RISK=1 npm run test:unit` and check the diff. Table 1 of the SLABS paper is a test.
+  A new js file must also go into sw.js SHELL_FILES (bump VERSION); tests/unit/shell.test.js checks this.
 - Unit tests run the inline script of index.html up to `const cv=$('c')` (tests/support/app-logic.js): keep logic above that line.
 - Setup: `npm ci && npx playwright install chromium`, plus `.venv` for Python (see Next tasks 1, Tooling).
   Run: `npm test` (all), `npm run test:unit`, `npm run test:watch`, `npm run test:e2e`, `npm run test:python`.
@@ -111,8 +115,8 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
   for the current commit (asks `gh`, must be logged in); `--tiles` copies only data and is not checked.
 
 ## Hosting
-- Docker image local/slopefinder:1 = nginx-unprivileged + index.html + deploy/*.conf; tiles bind-mounted from ./tiles (data, no rebuild).
-  nginx: no-cache for index/sw.js/manifests (PWA), tiles 1 day. Traefik labels in docker-compose.yml, settings in .env.
+- Docker image local/slopefinder:1 = nginx-unprivileged + index.html + js/ + deploy/*.conf; tiles bind-mounted from ./tiles (data, no rebuild).
+  nginx: no-cache for index/sw.js/js/manifests (PWA), tiles 1 day. Traefik labels in docker-compose.yml, settings in .env.
 - tiles/ and data/raw/ are not in git (generated / 3.1 GB): keep a backup of data/raw.
 - Deploy: `scripts/deploy.sh` after committing, pushing and passed tests on GitHub (refuses otherwise): server git pull, rsync tiles/,
   docker compose up -d --build. Server and folder come from scripts/deploy.local (not in git, see deploy.local.example).

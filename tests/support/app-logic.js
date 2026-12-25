@@ -1,11 +1,15 @@
 // Loads the logic part of index.html (terrain, bulletin, ratings) into its own context for unit tests.
-// The app is one file without a build step, so there is no module to import: we run the inline script
-// up to the line where the canvas and the user interface begin, with a minimal stand-in for the page.
+// The inline script cannot be imported: we run it up to the line where the canvas and the user interface
+// begin, with a minimal stand-in for the page. What it imports from js/risk.js is handed in.
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import * as risk from '../../js/risk.js';
 
 const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
-const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+const OPEN = '<script type="module">', IMPORT = /^import \{([^}]+)\} from '\.\/js\/risk\.js';$/m;
+const source = html.slice(html.indexOf(OPEN) + OPEN.length, html.lastIndexOf('</script>'));
+const imported = Object.fromEntries(source.match(IMPORT)[1].split(',').map(name => [name, risk[name]]));
+const script = source.replace(IMPORT, '');
 const UI_START = "const cv=$('c')";
 const end = script.indexOf(UI_START);
 if (end < 0) throw new Error(`index.html: "${UI_START}" not found, adjust tests/support/app-logic.js`);
@@ -16,6 +20,7 @@ if (end < 0) throw new Error(`index.html: "${UI_START}" not found, adjust tests/
 export function loadApp(globals = {}) {
   const elements = new Map(), store = new Map();
   const context = vm.createContext({
+    ...imported,
     console, Response, Blob, DecompressionStream,
     fetch: () => new Promise(() => {}),
     localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
