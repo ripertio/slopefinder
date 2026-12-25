@@ -1,0 +1,10 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "id": "DE-BY-TEST" },
+      "geometry": { "type": "Polygon", "coordinates": [[[10, 47], [11, 47], [11, 48], [10, 48], [10, 47]]] }
+    }
+  ]
+}

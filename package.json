@@ -1,0 +1,19 @@
+{
+  "name": "slopefinder",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "test": "npm run test:unit && npm run test:python && npm run test:e2e",
+    "test:unit": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "test:python": ".venv/bin/python scripts/test_build_tiles.py"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "vitest": "^5.1.2"
+  }
+}

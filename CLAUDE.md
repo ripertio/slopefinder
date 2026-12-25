@@ -67,7 +67,7 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
 - Contour lines (Höhenlinien): 100 m (fade out 6-12 km), 500 m darker; separate layer over the panorama,
   switch in the layers popover (localStorage 'contours').
   Height labels on the lines (labelContours): 500 m everywhere, 100 m within 6 km, only on flat-ish runs, no overlaps, per height 1 on a phone (leftmost), up to 3 on wide screens. Drawn only where the visible surface crosses a level, never across hidden gaps.
-- Workflow: develop and check locally (http.server, above), then commit + push, then `scripts/deploy.sh`.
+- Workflow: develop test-first (see Tests) and check locally (http.server, above), then commit + push, then `scripts/deploy.sh`.
 - View pans left/right and up/down (drag, wheel, arrow keys; image covers +60°..-60°, 70° tall on screen).
   After render the view is raised so the nearby skyline is visible (fitView); labels near edges stay on screen.
 - UI German, winter-relief style after the mockup `Lawinen-Panorama · Winter-Relief.html` (mobile first, 390x844 frames):
@@ -95,11 +95,24 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
   AWS tiles sit ~10-13 m off in Germany, so sharp summits differ.
   Ray steps start at 8 m, every 3 m near the viewer: coarser steps turned close, sharp terrain into blocks.
 
+## Tests
+- Work test-first (user, 24 Dec 2026): 1. write a test and see it fail for the expected reason, 2. write the code that makes it
+  pass, 3. clean up with the tests green. For a bug, the failing test reproduces it first.
+- Logic goes into Vitest (tests/unit); Playwright (tests/e2e) is only for a few flows through the real page.
+- Fixed test data only, never live data: tests/fixtures (bulletin, regions, peaks), synthetic terrain in tests/support/terrain.js.
+  e2e tests import `test` from tests/e2e/test-data.js: fixed clock (15 Jan 2026), all requests answered locally, own tiles/ ignored;
+  a request without test data fails the test.
+- Unit tests run the inline script of index.html up to `const cv=$('c')` (tests/support/app-logic.js): keep logic above that line.
+- Setup: `npm ci && npx playwright install chromium`, plus `.venv` for Python (see Next tasks 1, Tooling).
+  Run: `npm test` (all), `npm run test:unit`, `npm run test:watch`, `npm run test:e2e`, `npm run test:python`.
+- GitHub Action .github/workflows/tests.yml runs all three on every push. `scripts/deploy.sh` needs a passed run
+  for the current commit (asks `gh`, must be logged in); `--tiles` copies only data and is not checked.
+
 ## Hosting
 - Docker image local/slopefinder:1 = nginx-unprivileged + index.html + deploy/*.conf; tiles bind-mounted from ./tiles (data, no rebuild).
   nginx: no-cache for index/sw.js/manifests (PWA), tiles 1 day. Traefik labels in docker-compose.yml, settings in .env.
 - tiles/ and data/raw/ are not in git (generated / 3.1 GB): keep a backup of data/raw.
-- Deploy: `scripts/deploy.sh` after committing and pushing (refuses otherwise): server git pull, rsync tiles/,
+- Deploy: `scripts/deploy.sh` after committing, pushing and passed tests on GitHub (refuses otherwise): server git pull, rsync tiles/,
   docker compose up -d --build. Server and folder come from scripts/deploy.local (not in git, see deploy.local.example).
 - Server details (host, paths, keys, conventions): CLAUDE.local.md (not in git).
 

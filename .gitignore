@@ -10,3 +10,7 @@ tiles/
 scripts/deploy.local
 CLAUDE.local.md
 data/*.pdf
+# test tooling and its output (npm)
+node_modules/
+test-results/
+playwright-report/

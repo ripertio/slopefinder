@@ -1,0 +1,59 @@
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+
+// Runs scripts/deploy.sh in an empty folder with stand-ins for every program that reaches outside.
+const SCRIPT = fileURLToPath(new URL('../../scripts/deploy.sh', import.meta.url));
+let dir;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'deploy-test-'));
+  for (const d of ['bin', 'scripts', 'tiles']) mkdirSync(join(dir, d));
+  copyFileSync(SCRIPT, join(dir, 'scripts/deploy.sh'));
+  writeFileSync(join(dir, 'scripts/deploy.local'), 'HOST=test.invalid\nDIR=/srv/test\n');
+  writeFileSync(join(dir, 'tiles/manifest.json'), '{}');
+  program('git', 'case "$1" in rev-parse) echo abc123;; esac'); // clean, HEAD = origin/main
+  for (const name of ['ssh', 'rsync']) program(name, `echo "${name} $*" >> "${dir}/server.log"`);
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+function program(name, body) {
+  writeFileSync(join(dir, 'bin', name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+}
+function deploy(...args) {
+  const r = spawnSync('/bin/sh', [join(dir, 'scripts/deploy.sh'), ...args],
+    { encoding: 'utf8', env: { PATH: `${dir}/bin:/usr/bin:/bin` } });
+  const log = join(dir, 'server.log');
+  return { ...r, server: existsSync(log) ? readFileSync(log, 'utf8') : '' };
+}
+
+test('deploys when the tests passed on GitHub for this commit', () => {
+  program('gh', `echo "$*" > "${dir}/gh.log"; echo "completed success"`);
+  const r = deploy();
+  expect(r.stderr).toBe('');
+  expect(r.status).toBe(0);
+  expect(r.server).toContain('docker compose up');
+  expect(readFileSync(join(dir, 'gh.log'), 'utf8')).toContain('--commit abc123');
+});
+
+test.each([
+  ['failed', 'echo "completed failure"', /failure/],
+  ['are still running', 'echo "in_progress "', /in_progress/],
+  ['never ran', 'true', /No test run/],
+  ['cannot be checked', 'echo "not logged in" >&2; exit 4', /not logged in[^]*Cannot check/],
+])('does not touch the server when the tests %s', (_, gh, message) => {
+  program('gh', gh);
+  const r = deploy();
+  expect(r.status).toBe(1);
+  expect(r.stderr).toMatch(message);
+  expect(r.server).toBe('');
+});
+
+test('--tiles copies only data and needs no test run', () => {
+  program('gh', 'exit 1');
+  const r = deploy('--tiles');
+  expect(r.status).toBe(0);
+  expect(r.server).toMatch(/^rsync .*\n$/);
+});
