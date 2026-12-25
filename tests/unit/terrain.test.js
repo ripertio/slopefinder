@@ -46,3 +46,21 @@ describe('rating of the 38° slope', () => {
     expect(run(`RATING_NAME[${r.cls}]`)).toBe(name);
   });
 });
+
+test('SLABS info gives the multiple of the average risk, without the Munter terms', () => {
+  const text = run(`ratingText(slabs(lat,lon,${Z},3000,0))`);
+  expect(text).toMatch(/^SLABS: [\d.,]+× Durchschnittsrisiko, Stufe 2,/);
+  expect(text).not.toMatch(/günstig|grenzwertig|von 3/);
+  expect(run(`ratingText(rate(lat,lon,${Z},3000,0,false))`)).toMatch(/^grenzwertig \(1,6 von 3\)/);
+});
+
+test('SLABS colours in three fixed steps, the Munter layers in a continuous ramp', () => {
+  const colour = rt => run(`colour({slope:38,aspect:0},3000,0,${JSON.stringify(rt)},true,[])[2]`);
+  const slabs = (cls, risk) => colour({ slabs: true, cls, risk });
+  expect(slabs(2, 1.1)).toEqual(slabs(2, 1.9));
+  const steps = [slabs(1, .5), slabs(2, 1.5), slabs(3, 2.5)];
+  expect(new Set(steps.map(String)).size).toBe(3);
+  expect(steps[0][1]).toBeGreaterThan(steps[0][0]); // green
+  expect(steps[2][0]).toBeGreaterThan(steps[2][1]); // red
+  expect(colour({ cls: 2, risk: 1.1 })).not.toEqual(colour({ cls: 2, risk: 1.9 }));
+});

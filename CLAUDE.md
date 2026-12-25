@@ -61,7 +61,9 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
   s1/s2 are only published as plots: nodes from Table 1 + Fig. 2, monotone cubic, held above 45° / 960 m. Limits from Fig. 3:
   elevated RR >= 2.52, high RR >= 6.73 (RR = ratio to average risk); K calibrated on Fig. 3 (DL1, AOF1, deep inside -> 40°);
   all 8 panels of Fig. 3 reproduce within ~1° / ~30 m (check script was in the scratchpad). Display 0..3 on log scale
-  (1 = 2.52, 2 = 6.73), white below 0 (RR < 0.94). Simplified: MSA40 = 85th percentile in a 70 m square (paper: relevant
+  (1 = 2.52, 2 = 6.73), white below 0 (RR < 0.94).
+  Coloured in fixed steps, not as a ramp: green up to 2.5x, orange up to 6.7x, red above (SLABS_RGB, CSS --s1..--s3);
+  legend and tap info give only multiples of the average risk, no günstig/ungünstig (user, 25 Dec 2026). Simplified: MSA40 = 85th percentile in a 70 m square (paper: relevant
   slope area following folds), AOF = point aspect 0/1, per problem DCE/AOF, most critical problem counts; level 1 without
   core zone uses the paper's default (W-N-SE above 2000 m). The wiki's newer formula (msa70, ele term, C0-C3) has no numbers.
 - Contour lines (Höhenlinien): 100 m (fade out 6-12 km), 500 m darker; separate layer over the panorama,
@@ -131,7 +133,7 @@ Chosen approach: rendered panorama from a position (no live camera AR), later an
    Decided (21 Dec 2026): use Sonny's ~20 m data for Germany for now; Bavarian DGM1 (geodaten.bayern.de/opengeodata) later.
    Tiles: zoom 11-14 for ~20x20 km around Oberstdorf (app renders only to 25 km, AWS beyond). German part at z14 is upsampled (no extra detail).
    Pipeline: scripts/build_tiles.py (rasterio: clip sources, reproject per tile to EPSG:3857, terrarium PNG).
-   Tooling: project venv `.venv` (python3 -m venv .venv; .venv/bin/pip install -r requirements.txt). rasterio wheels bundle GDAL, no Homebrew GDAL.
+   Tooling: project venv `.venv`, Python 3.12 as in CI (uv venv --python 3.12 .venv; uv pip install --python .venv/bin/python -r requirements.txt). rasterio wheels bundle GDAL, no Homebrew GDAL.
    Show attribution in the app: "Digital LiDAR-Terrain Models of Europe (Version 25). Collected and resampled by Sonny. CC BY 4.0"
 2. PWA: done 22 Dec 2026, tested end to end (live site, network blocked). manifest.webmanifest, icons, sw.js:
    app shell network-first (4 s, then cache); tiles cache-first (tiles-saved for areas, tiles-runtime capped 1500);

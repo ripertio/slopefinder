@@ -21,6 +21,17 @@ test('App lädt, Layer wechseln, Legende ändert sich', async ({ page }) => {
   await expect(slopeClass).toBeHidden();
   expect(await panorama(page), 'panorama is recoloured').not.toBe(slopes);
 
+  // SLABS: multiples of the average risk instead of the Munter terms
+  const multiples = legend.getByText('× Durchschnittsrisiko');
+  await expect(multiples).toBeHidden();
+  await page.getByRole('checkbox', { name: /SLABS/ }).check();
+  await expect(multiples).toBeVisible();
+  await expect(legend.getByText('2,5–6,7×')).toBeVisible();
+  await expect(riskScale).toBeHidden();
+  await page.getByRole('checkbox', { name: /Erfahrene/ }).check();
+  await expect(riskScale).toBeVisible();
+  await expect(multiples).toBeHidden();
+
   await page.getByRole('checkbox', { name: /Erfahrene/ }).uncheck();
   await expect(legend).toBeHidden(); // no colours, no legend
 

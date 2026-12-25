@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#8FB4D6">
 <meta name="apple-mobile-web-app-title" content="Slopefinder">
 <style>
-:root{--ink:#10243A;--ink2:#4A5A6C;--tile:#EEF2F7;--c30:#F2D43D;--c35:#F28C28;--c40:#E0342B;--c45:#8E3BB5;--good:#4DAA57}
+:root{--ink:#10243A;--ink2:#4A5A6C;--tile:#EEF2F7;--c30:#F2D43D;--c35:#F28C28;--c40:#E0342B;--c45:#8E3BB5;--good:#4DAA57;--s1:#4DAA57;--s2:#F28C28;--s3:#E0342B}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden}
 body{font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:linear-gradient(#7FA7CE,#8FB4D6 40%,#B4C6DA 70%)}
@@ -89,6 +89,7 @@ canvas:active{cursor:grabbing}
 .rscale i{display:block;height:8px;border-radius:4px}
 .rscale>span{display:flex;justify-content:space-between}
 .rscale>span:last-child{padding:0 6%}
+.rscale>.unit:last-child{justify-content:center}
 .compass{flex:none;display:flex;align-items:center;gap:5px;background:#fff;border-radius:14px;padding:4px 10px 4px 4px;font-size:13px;font-weight:700;color:var(--ink);white-space:nowrap}
 .compass svg{display:block}
 .fine{background:none;border:0;padding:0;font-size:11px;color:var(--ink);opacity:.8;text-decoration:underline;text-underline-offset:2px}
@@ -165,7 +166,7 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
   <label class="layer"><span class="sw" style="background:linear-gradient(to right,var(--c30) 25%,var(--c35) 25% 50%,var(--c40) 50% 75%,var(--c45) 75%)"></span><span class="name">Hangneigung</span><input id="slopes" type="checkbox" checked></label>
   <label class="layer"><span class="sw rampSw"></span><span class="name">Günstig / ungünstig<small>Erfahrene · Munter</small></span><input id="rating" type="checkbox"></label>
   <label class="layer"><span class="sw rampSw"></span><span class="name">Günstig / ungünstig<small>Einsteiger · 5° strenger</small></span><input id="ratingB" type="checkbox"></label>
-  <label class="layer"><span class="sw rampSw"></span><span class="name">SLABS-Risiko<small>Modell von Skitourenguru/SLF</small></span><input id="ratingS" type="checkbox"></label>
+  <label class="layer"><span class="sw" style="background:linear-gradient(to right,var(--s1) 33%,var(--s2) 33% 67%,var(--s3) 67%)"></span><span class="name">SLABS-Risiko<small>Modell von Skitourenguru/SLF</small></span><input id="ratingS" type="checkbox"></label>
   <label class="layer"><span class="sw"><svg viewBox="0 0 34 22" width="34" height="22" fill="none" stroke="#10243A"><path d="M-2 17c8-6 14 2 22-3s10-6 16-5" stroke-width="1.8" opacity=".6"/><path d="M-2 11c7-5 13 1 20-3s11-5 18-4" stroke-width="1" opacity=".4"/><path d="M-2 5c7-4 12 1 19-2s12-4 19-3" stroke-width="1" opacity=".4"/></svg></span><span class="name">Höhenlinien</span><input id="contours" type="checkbox" checked></label>
 </div>
 <div id="status" class="status" hidden></div>
@@ -176,6 +177,7 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
   <div id="legend" class="card legend">
     <span class="lg-slope"><b style="color:var(--c30)">■</b> 30–35°</span><span class="lg-slope"><b style="color:var(--c35)">■</b> 35–40°</span><span class="lg-slope"><b style="color:var(--c40)">■</b> 40–45°</span><span class="lg-slope"><b style="color:var(--c45)">■</b> &gt;45°</span>
     <span class="lg-rating rscale" hidden><i id="ramp"></i><span><span>0</span><span>1</span><span>2</span><span>3</span></span><span><span>günstig</span><span>grenzwertig</span><span>ungünstig</span></span></span>
+    <span class="lg-slabs rscale" hidden><span style="font-size:12px"><span><b style="color:var(--s1)">■</b> 1–2,5×</span><span><b style="color:var(--s2)">■</b> 2,5–6,7×</span><span><b style="color:var(--s3)">■</b> &gt;6,7×</span></span><span class="unit">× Durchschnittsrisiko</span></span>
   </div>
   <div id="compass" class="compass" role="img" aria-label="Blickrichtung"><span id="compassSvg"></span><span id="dirTxt">–</span></div>
   </div>
@@ -680,7 +682,7 @@ function rate(la,lo,z,h,aspect,beginner){
   return {cls,risk,L,m,r,msa,limit,cut,beginner};
 }
 function ratingText(rt){
-  if(rt.slabs) return `SLABS ${rt.cls?`${RATING_NAME[rt.cls]} (${fmt(Math.max(0,rt.risk),1)} von 3)`:'gering'}: ${fmt(rt.rr,rt.rr<1?2:1)}× Durchschnittsrisiko, Stufe ${rt.dl}, Hangneigung (85 % im Umkreis von 40 m) ${Math.round(rt.msa)}°, ${rt.dce>=960?'tief in':rt.dce>=0?`${Math.round(rt.dce)} m in`:`${Math.round(-rt.dce)} m außerhalb`} der kritischen Höhe, Exposition ${rt.aof?'kritisch':'nicht kritisch'}`;
+  if(rt.slabs) return `SLABS: ${fmt(rt.rr,rt.rr<1?2:1)}× Durchschnittsrisiko, Stufe ${rt.dl}, Hangneigung (85 % im Umkreis von 40 m) ${Math.round(rt.msa)}°, ${rt.dce>=960?'tief in':rt.dce>=0?`${Math.round(rt.dce)} m in`:`${Math.round(-rt.dce)} m außerhalb`} der kritischen Höhe, Exposition ${rt.aof?'kritisch':'nicht kritisch'}`;
   return `${rt.cls?RATING_NAME[rt.cls]:`unter ${rt.cut}°`}${rt.cls?` (${fmt(rt.risk,1)} von 3)`:''}: Stufe ${fmt(rt.L,1)}${rt.m<.5?' (außerhalb Kernzone)':''}, steilste Stelle im Umkreis von ${rt.r} m ${Math.round(rt.msa)}°, Grenze ${fmt(rt.limit,1)}° (${rt.beginner?'Einsteiger':'Erfahrene'})`;
 }
 // ---- SLABS (Degraeuwe, Schmudlach, Winkler, Köhler 2024, Cold Regions Sci. Technol. 221, 104169, CC BY 4.0) ----
@@ -706,6 +708,7 @@ const SL_S1=pchip([0,10,15,20,25,30,35,40,45],[-12.05,-12.05,-11.85,-11.10,-10.0
 const SL_S2=pchip([-1000,-750,-500,-250,0,250,500,750,960],[-12.1,-11.05,-10.22,-9.33,-8.55,-7.95,-7.56,-7.47,-7.46]); // below -1000 m held (no data)
 const SL_B1=Math.log(4.3), SL_B2=Math.log(3.4), SL_K=Math.log(2.52)-(SL_S1(40)+SL_S2(960)+SL_B1+SL_B2);
 const SL_LO=Math.log(2.52), SL_STEP=Math.log(6.73/2.52);
+const SLABS_RGB=[null,[77,170,87],[242,140,40],[224,52,43]]; // by class, fixed steps (--s1..--s3 in the CSS)
 // level 1 without a core zone: the paper's risk-based default (W over N to SE, above 2000 m)
 const SL_L1={aspects:['W','NW','N','NE','E','SE'],elevation:{lowerBound:'2000'}};
 function slabs(la,lo,z,h,aspect){
@@ -792,7 +795,7 @@ function colour(t,h,d,rt,rateOn,wanted){
   // günstig / grenzwertig / ungünstig layer; white where the slope area stays under 30°.
   // Without a valid bulletin (rt null) it shows all steep slopes.
   let rc=null;
-  if(rateOn) rc=mix(rt?(rt.cls?rampRGB(rt.risk).map(v=>v*(.75+.25*light)):c):steep||c,HAZE,haze);
+  if(rateOn) rc=mix(rt?(rt.cls?(rt.slabs?SLABS_RGB[rt.cls]:rampRGB(rt.risk)).map(v=>v*(.75+.25*light)):c):steep||c,HAZE,haze);
   if(hot&&steep) c=steep;
   return [mix(c,HAZE,haze),plain,rc];
 }
@@ -1091,7 +1094,10 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape') showLayers(false);
 function updateLegend(){
   const on=!!ratingVariant(), r=on&&!!usableBulletin();
   for(const e of document.querySelectorAll('.lg-slope')) e.hidden=r;
-  for(const e of document.querySelectorAll('.lg-rating')) e.hidden=!r;
+  // SLABS shows multiples of the average risk in fixed steps, not the Munter terms
+  const slabsOn=ratingVariant()==='slabs';
+  for(const e of document.querySelectorAll('.lg-rating')) e.hidden=!r||slabsOn;
+  for(const e of document.querySelectorAll('.lg-slabs')) e.hidden=!r||!slabsOn;
   $('legend').hidden=!on&&!$('slopes').checked; // no colours, no legend
 }
 const rerender=()=>{ updateLegend(); $('manualOpts').hidden=$('mode').value!=='manual'; if(hits){paint();draw()} };
