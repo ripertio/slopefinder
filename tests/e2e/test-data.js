@@ -6,9 +6,11 @@ import { mountainTile } from '../support/terrain.js';
 
 const fixture = name => readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8');
 const NOW = '2026-01-15T09:00:00Z'; // inside validTime of fixtures/bulletin.json
+const mapTile = readFileSync(new URL('../../icon-192.png', import.meta.url)); // any picture will do
+const ownTile = '12/2166/1432'; // the field around the default viewpoint
 const JSON_FILES = {
-  // own tiles/ are not in git: always start without them, also where they exist locally
-  '/tiles/manifest.json': JSON.stringify({ tiles: {}, zooms: [] }),
+  // own tiles/ are not in git: the same single tile everywhere, also where the real ones exist
+  '/tiles/manifest.json': JSON.stringify({ tiles: { [ownTile]: { res_m: 10 } }, zooms: [12] }),
   '/tiles/peaks.json': fixture('peaks.json'),
   '/micro-regions/DE-BY_micro-regions.geojson.json': fixture('regions.json'),
   '/eaws_bulletins/2026-01-15/2026-01-15-DE-BY.de.json': fixture('bulletin.json'),
@@ -24,8 +26,9 @@ export const test = base.extend({
       const headers = { 'access-control-allow-origin': '*' };
       const json = JSON_FILES[url.pathname];
       if (json) return route.fulfill({ body: json, contentType: 'application/json', headers });
-      const tile = url.pathname.match(/\/terrarium\/(\d+)\/(\d+)\/(\d+)\.png$/);
+      const tile = url.pathname.match(/\/(?:terrarium|tiles)\/(\d+)\/(\d+)\/(\d+)\.png$/);
       if (tile) return route.fulfill({ body: mountainTile(...tile.slice(1).map(Number)), contentType: 'image/png', headers });
+      if (url.hostname.endsWith('.tile.opentopomap.org')) return route.fulfill({ body: mapTile, contentType: 'image/png', headers });
       // the app first asks for the next day's bulletin, which is not published yet
       if (url.hostname === 'static.avalanche.report') return route.fulfill({ status: 404, headers });
       if (url.origin === baseURL && !url.pathname.startsWith('/tiles/')) return route.continue();

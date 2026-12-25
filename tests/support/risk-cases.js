@@ -1,6 +1,7 @@
 // Cases for the recorded Munter and SLABS results: bulletins x elevations x aspects on synthetic mountains,
 // always through munterAt() and slabsAt() as the app calls them.
-import { loadApp } from './app-logic.js';
+import { munterAt, slabsAt } from '../../js/panorama.js';
+import { loadTile, tileXY } from '../../js/terrain.js';
 import { mountainTile } from './terrain.js';
 
 const level = (mainValue, elevation) => ({ mainValue, elevation });
@@ -41,24 +42,23 @@ const pick = (r, fields) => r && fields.map(f => Number.isFinite(r[f]) ? +r[f].t
 
 // -> { 'bulletin | 1300 m | 0° | place 0': { expert, beginner, slabs } }
 export async function riskResults() {
-  const run = loadApp({
-    fetch: async url => new Response(mountainTile(...url.match(/(\d+)\/(\d+)\/(\d+)\.png$/).slice(1).map(Number))),
-  });
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async url => new Response(mountainTile(...url.match(/(\d+)\/(\d+)\/(\d+)\.png$/).slice(1).map(Number)));
   const at = PLACES.map(([dLat, dLon, z]) => [47.49453 + dLat, 10.44531 + dLon, z]);
-  await Promise.all(at.map(([la, lo, z]) => run(`(async()=>{
-    const [x,y]=tileXY(${la},${lo},${z}).map(Math.floor);
-    for(const i of [-1,0,1]) for(const j of [-1,0,1]) await loadTile(${z},x+i,y+j);
-  })()`)));
+  await Promise.all(at.map(async ([la, lo, z]) => {
+    const [x, y] = tileXY(la, lo, z).map(Math.floor);
+    for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) await loadTile(z, x + i, y + j);
+  }));
+  globalThis.fetch = realFetch;
   const out = {};
   let n = 0;
   for (const [name, b] of Object.entries(BULLETINS)) {
-    run(`bulletin={b:${JSON.stringify(b)}}`);
     for (const h of ELEVATIONS) for (const aspect of ASPECTS) {
-      const place = n++ % PLACES.length, args = [...at[place], h, aspect].join();
+      const place = n++ % PLACES.length, args = [b, ...at[place], h, aspect];
       out[`${name} | ${h} m | ${aspect}° | place ${place}`] = {
-        expert: pick(run(`munterAt(${args},false)`), FIELDS.munter),
-        beginner: pick(run(`munterAt(${args},true)`), FIELDS.munter),
-        slabs: pick(run(`slabsAt(${args})`), FIELDS.slabs),
+        expert: pick(munterAt(...args, false), FIELDS.munter),
+        beginner: pick(munterAt(...args, true), FIELDS.munter),
+        slabs: pick(slabsAt(...args), FIELDS.slabs),
       };
     }
   }

@@ -5,7 +5,7 @@ FROM nginxinc/nginx-unprivileged:1.31.7-alpine
 
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
 COPY deploy/headers.inc /etc/nginx/conf.d/headers.inc
-COPY index.html sw.js manifest.webmanifest favicon.svg apple-touch-icon.png icon-192.png icon-512.png /usr/share/nginx/html/
+COPY index.html style.css sw.js manifest.webmanifest favicon.svg apple-touch-icon.png icon-192.png icon-512.png /usr/share/nginx/html/
 COPY js /usr/share/nginx/html/js
 # EAWS problem pictograms, if downloaded (see icons/problems/README.md)
 COPY icons /usr/share/nginx/html/icons

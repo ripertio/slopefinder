@@ -1,0 +1,138 @@
+// Terrain: elevation tiles (own LiDAR tiles in tiles/, AWS Terrain Tiles elsewhere), heights, slope and aspect.
+// Loaded tiles stay in this module; everyone else asks by position.
+import {fmt} from './util.js';
+import {msa40Tile,maxSlopeTile} from './risk.js';
+
+const TILE='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
+const LOCAL='tiles/'; // built by scripts/build_tiles.py; manifest lists the tiles and their source resolution
+export const MAXD=25000; // how far the panorama looks, in metres
+let local={tiles:{},zooms:[]};
+const tiles=new Map(); // '<z>/<x>/<y>' -> loading, ':d' -> heights, ':m<r>' and ':p40' -> slope grids for js/risk.js
+
+// finest tiles as far out as they still add detail: slopes are measured over 2 tile pixels
+// (z14 13 m, z13 26 m, z12 52 m), a screen pixel is 1/8° (9 m at 4 km, 22 m at 10 km, 44 m at 20 km)
+export const zoomFor=d=>d<4000&&local.zooms.includes(14)?14:d<10000?13:d<20000?12:11;
+export async function loadManifest(){
+  try{ const r=await fetch(LOCAL+'manifest.json'); if(r.ok) local=await r.json(); }
+  catch(e){ console.warn('no local tiles',e); }
+}
+// what the elevation at a point comes from, for the tap info
+export function sourceNote(lat,lon,z){
+  const [x,y]=tileXY(lat,lon,z), t=local.tiles[`${z}/${Math.floor(x)}/${Math.floor(y)}`];
+  return t?`Gelände ${fmt(t.res_m)} m LiDAR`:'Gelände grob (Terrain Tiles)';
+}
+export function tileXY(lat,lon,z){
+  const n=2**z, r=lat*Math.PI/180;
+  return [(lon+180)/360*n, (1-Math.asinh(Math.tan(r))/Math.PI)/2*n];
+}
+const tileUrl=key=>(key in local.tiles?LOCAL:TILE)+key+'.png';
+// Decode a PNG without a canvas. Browsers with fingerprinting protection (Firefox strict mode, private windows,
+// Brave, Safari) add noise to canvas pixel reads; in terrarium encoding 1 step of red is 256 m, so every slope
+// would come out extreme. Handles 8-bit RGB/RGBA, not interlaced (our tiles and AWS); null for anything else.
+async function decodePNG(buf){
+  const b=new Uint8Array(buf), dv=new DataView(buf);
+  if(dv.getUint32(0)!==0x89504E47) return null;
+  let off=8, w, h, depth, type, interlace; const idat=[];
+  while(off+8<=b.length){
+    const len=dv.getUint32(off), name=String.fromCharCode(...b.subarray(off+4,off+8));
+    if(name==='IHDR'){ w=dv.getUint32(off+8); h=dv.getUint32(off+12); depth=b[off+16]; type=b[off+17]; interlace=b[off+20]; }
+    else if(name==='IDAT') idat.push(b.subarray(off+8,off+8+len));
+    else if(name==='IEND') break;
+    off+=12+len;
+  }
+  if(depth!==8||interlace!==0||(type!==2&&type!==6)) return null;
+  const bpp=type===2?3:4, stride=w*bpp;
+  const raw=new Uint8Array(await new Response(new Blob(idat).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+  if(raw.length<h*(stride+1)) return null;
+  const px=new Uint8Array(h*stride);
+  for(let y=0;y<h;y++){
+    const f=raw[y*(stride+1)], src=y*(stride+1)+1, row=y*stride, up=row-stride;
+    for(let i=0;i<stride;i++){
+      const a=i>=bpp?px[row+i-bpp]:0, u=y?px[up+i]:0, c=i>=bpp&&y?px[up+i-bpp]:0;
+      let v=raw[src+i];
+      if(f===1) v+=a; else if(f===2) v+=u; else if(f===3) v+=(a+u)>>1;
+      else if(f===4){ const p=a+u-c, pa=Math.abs(p-a), pb=Math.abs(p-u), pc=Math.abs(p-c); v+=pa<=pb&&pa<=pc?a:pb<=pc?u:c; }
+      px[row+i]=v&255;
+    }
+  }
+  return {w,h,bpp,px};
+}
+export function loadTile(z,x,y){
+  const key=`${z}/${x}/${y}`;
+  if(!tiles.has(key)) tiles.set(key,(async()=>{
+    const res=await fetch(tileUrl(key));
+    if(!res.ok) throw new Error('Kachel '+key+': '+res.status);
+    const buf=await res.arrayBuffer(), h=new Float32Array(65536);
+    const img=typeof DecompressionStream==='function'?await decodePNG(buf):null;
+    if(img&&img.w===256&&img.h===256){
+      const p=img.px, n=img.bpp;
+      for(let i=0;i<65536;i++) h[i]=p[n*i]*256+p[n*i+1]+p[n*i+2]/256-32768;
+    }else{ // old browser or unexpected PNG: canvas (exact in normal browsers)
+      const bmp=await createImageBitmap(new Blob([buf]),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
+      const cv=new OffscreenCanvas(256,256), g=cv.getContext('2d',{willReadFrequently:true});
+      g.drawImage(bmp,0,0);
+      const p=g.getImageData(0,0,256,256).data;
+      for(let i=0;i<65536;i++) h[i]=p[4*i]*256+p[4*i+1]+p[4*i+2]/256-32768;
+    }
+    tiles.set(key+':d',h);
+  })().catch(e=>{ tiles.delete(key); throw e; })); // allow a retry, e.g. back online
+  return tiles.get(key);
+}
+function pixel(z,px,py){
+  const d=tiles.get(`${z}/${px>>8}/${py>>8}:d`);
+  return d?d[(py&255)*256+(px&255)]:NaN;
+}
+export function elev(lat,lon,z){
+  const [tx,ty]=tileXY(lat,lon,z), x=tx*256-.5, y=ty*256-.5, i=Math.floor(x), j=Math.floor(y), fx=x-i, fy=y-j;
+  return (pixel(z,i,j)*(1-fx)+pixel(z,i+1,j)*fx)*(1-fy)+(pixel(z,i,j+1)*(1-fx)+pixel(z,i+1,j+1)*fx)*fy;
+}
+export function move(lat,lon,az,d){
+  const a=az*Math.PI/180;
+  return [lat+d*Math.cos(a)/111320, lon+d*Math.sin(a)/(111320*Math.cos(lat*Math.PI/180))];
+}
+// slope in degrees and aspect = compass direction the slope faces
+export function terrain(lat,lon,z){
+  const s=40075016*Math.cos(lat*Math.PI/180)/(256*2**z);
+  const e=(la,lo)=>elev(la,lo,z);
+  const dx=(e(...move(lat,lon,90,s))-e(...move(lat,lon,270,s)))/(2*s);
+  const dy=(e(...move(lat,lon,0,s))-e(...move(lat,lon,180,s)))/(2*s);
+  return {slope:Math.atan(Math.hypot(dx,dy))*180/Math.PI, aspect:(Math.atan2(-dx,-dy)*180/Math.PI+360)%360};
+}
+// finest zoom from z down that has data here (offline, finer tiles can be missing)
+export function elevBest(lat,lon,z){
+  for(;z>=11;z--){ const h=elev(lat,lon,z); if(Number.isFinite(h)) return {h,z}; }
+  return {h:NaN,z:-1};
+}
+
+export async function loadArea(lat,lon,onProgress){
+  const need=new Set();
+  for(let az=0;az<360;az+=1) for(let d=0;d<=MAXD+200;d+=150){
+    const [la,lo]=move(lat,lon,az,d);
+    for(const z of [zoomFor(d),zoomFor(Math.max(0,d-150)),zoomFor(d+150)]){
+      const [x,y]=tileXY(la,lo,z);
+      for(const ox of [-.02,.02]) for(const oy of [-.02,.02]) need.add(`${z}/${Math.floor(x+ox)}/${Math.floor(y+oy)}`);
+    }
+  }
+  let done=0, missing=0;
+  await Promise.all([...need].map(async k=>{
+    try{ await loadTile(...k.split('/').map(Number)); }catch(e){ missing++; }
+    onProgress(++done,need.size);
+  }));
+  return missing; // offline outside a saved area: render what is there, but say so
+}
+export const clearTiles=()=>tiles.clear();
+// own tiles, for the offline fields
+export const hasOwnTile=key=>key in local.tiles;
+export const hasOwnZoom=z=>local.zooms.includes(z);
+export const ownTileUrl=key=>new URL(LOCAL+key+'.png',location.href).href;
+
+// ---- slope grids for js/risk.js, calculated once per tile ----
+const heights=(z,x,y)=>tiles.get(`${z}/${x}/${y}:d`);
+function slopeAt(la,lo,z,kind,tile){
+  const [tx,ty]=tileXY(la,lo,z), X=Math.floor(tx), Y=Math.floor(ty), key=`${z}/${X}/${Y}:${kind}`;
+  let g=tiles.get(key); if(!g){ g=tile(X,Y); tiles.set(key,g); }
+  return g[Math.min(255,Math.floor((ty-Y)*256))*256+Math.min(255,Math.floor((tx-X)*256))];
+}
+// steepest slope within r metres, and the slope of the area around the point as SLABS uses it
+export const maxSlopeAt=(la,lo,z,r)=>slopeAt(la,lo,z,'m'+r,(X,Y)=>maxSlopeTile(heights,z,X,Y,r));
+export const msa40At=(la,lo,z)=>slopeAt(la,lo,z,'p40',(X,Y)=>msa40Tile(heights,z,X,Y));
