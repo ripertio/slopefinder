@@ -45,14 +45,15 @@ async function findRegion(lat,lon){
   return null;
 }
 // The current bulletin file of a warning service, stored with the time it was fetched.
-// Throws when offline; returns null when no current file exists.
+// Throws when offline or when the answers take longer than BULL_TIMEOUT in total; returns null when no current file exists.
+const BULL_TIMEOUT=5000;
 export async function fetchBulletinFile(code){
-  const now=Date.now();
+  const now=Date.now(), signal=AbortSignal.timeout(BULL_TIMEOUT); // one limit for all addresses together
   // a bulletin published in the afternoon is filed under the next day
   for(const offset of [1,0]){
     const day=new Date(now+offset*864e5).toISOString().slice(0,10);
     for(const suffix of ['.de.json','.json']){
-      const res=await fetch(`${BULL}${day}/${day}-${code}${suffix}`);
+      const res=await fetch(`${BULL}${day}/${day}-${code}${suffix}`,{signal});
       if(!res.ok) continue;
       const list=(await res.json()).bulletins||[];
       if(list.some(b=>validNow(b,now))){ save('bulletins:'+code,{fetchedAt:now,bulletins:list}); return list; }
@@ -224,7 +225,7 @@ export async function loadBulletin(lat,lon){
       else if(offline){
         const s=storedBulletin(region.code,region.id);
         if(s) bulletin={b:s.b,id:region.id,name:regionName(s.b),offline:true,fetchedAt:s.fetchedAt,expired:Date.now()>=Date.parse(s.b.validTime.endTime)};
-        else bulletinNote=`Offline, und für Region ${region.id} ist kein Lagebericht gespeichert.`;
+        else bulletinNote=`Keine Verbindung zum Lagebericht-Dienst, und für Region ${region.id} ist kein Lagebericht gespeichert.`;
       }
       else bulletinNote=`Für Region ${region.id} wurde kein gültiger Lagebericht gefunden. Bitte beim offiziellen Lawinenwarndienst nachsehen.`;
     }

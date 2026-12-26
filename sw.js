@@ -69,7 +69,7 @@ async function trim(c, name, max) {
 
 // Network first, so updates show at once. If the network is slow (mountains) and a copy
 // exists, answer from the cache after `timeout`; without a copy keep waiting for the network.
-async function networkFirst(req, cacheName, timeout = 4000) {
+async function networkFirst(req, cacheName, timeout = 1500) {
   const c = await caches.open(cacheName);
   const net = fetch(req).then(res => {
     if (res.ok) c.put(req, res.clone());
