@@ -45,7 +45,7 @@ test('Querformat: Bedienung lässt das Gelände frei und verdeckt nichts Wichtig
   await check();
   await page.getByRole('button', { name: 'Ebenen' }).click();
   const menu = await box('#layers');
-  expect(menu.height).toBeGreaterThan(220);
+  expect(await page.locator('#layers').evaluate(e => e.scrollHeight <= e.clientHeight), 'menu fits without scrolling').toBe(true);
   for (const id of ['#chip', '#fixed', '#layersBtn']) expect(apart(menu, await box(id)), id).toBe(true);
   await check();
   await page.keyboard.press('Escape');

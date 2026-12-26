@@ -2,7 +2,7 @@
 import {NAMES} from './risk.js';
 import {$,DE,fmt,setStatus,load,save,loadSymbols} from './util.js';
 import {loadManifest,loadArea,clearTiles,elevBest} from './terrain.js';
-import {usableBulletin,showBulletin,showIfChanged,loadBulletin} from './bulletin.js';
+import {usableBulletin,maxLevel,showBulletin,showIfChanged,loadBulletin} from './bulletin.js';
 import {initMap} from './map.js';
 import {initOffline,offlineFields,updateOfflineInfo} from './offline.js';
 import * as panorama from './panorama.js';
@@ -48,7 +48,7 @@ async function run(){
     setStatus('Panorama wird berechnet…');
     await new Promise(r=>setTimeout(r,30));
     panorama.show(lat,lon,readFilter()); showPosition(lat,lon);
-    $('noData').hidden=!panorama.hasGaps();
+    updateNoData();
     setStatus('Gipfelnamen werden geladen…');
     await panorama.loadPeaks(lat,lon); panorama.draw();
     // gaps are unknown terrain, not safe terrain: keep the warning visible
@@ -113,31 +113,31 @@ function showLayers(on){
 $('layersBtn').onclick=()=>showLayers($('layers').hidden);
 document.addEventListener('pointerdown',e=>{ if(!$('layers').hidden&&!e.target.closest('#layers,#layersBtn')) showLayers(false); },true);
 document.addEventListener('keydown',e=>{ if(e.key==='Escape') showLayers(false); });
+const RISK_LAYERS=['grm','snowcard','slabs'];
+const updateNoData=()=>{ $('noData').hidden=!panorama.hasGaps(); };
 function updateLegend(){
-  const on=!!ratingVariant(), r=on&&!!usableBulletin();
-  for(const e of document.querySelectorAll('.lg-slope')) e.hidden=r;
-  // SLABS shows multiples of the average risk in fixed steps, not the Munter terms
-  const slabsOn=ratingVariant()==='slabs';
-  for(const e of document.querySelectorAll('.lg-rating')) e.hidden=!r||slabsOn;
-  for(const e of document.querySelectorAll('.lg-slabs')) e.hidden=!r||!slabsOn;
-  $('legend').hidden=!on&&!$('slopes').checked; // no colours, no legend
+  // without a valid bulletin the risk layers show all steep slopes
+  const risk=RISK_LAYERS.find(k=>$(k).checked), usable=risk&&usableBulletin();
+  for(const e of document.querySelectorAll('.lg-slope')) e.hidden=!!usable;
+  for(const k of RISK_LAYERS) document.querySelector('.lg-'+k).hidden=!usable||k!==risk;
+  document.querySelector('.lg-stop').hidden=!usable||maxLevel(usable.b)<5;
+  $('legend').hidden=!risk&&!$('slopes').checked; // no colours, no legend
 }
-const rerender=()=>{ updateLegend(); $('manualOpts').hidden=$('mode').value!=='manual'; panorama.repaint(readFilter()); };
+const rerender=()=>{ updateLegend(); $('manualOpts').hidden=$('mode').value!=='manual'; panorama.repaint(readFilter()); updateNoData(); };
 for(const el of [$('mode'),$('minEl'),...document.querySelectorAll('#aspects input')]) el.onchange=rerender;
-// colour layers: slope steepness, günstig/ungünstig for experienced users or for beginners. All colour the
-// terrain, so at most one is on; none shows the bare relief. localStorage 'layer': 'slopes' | 'expert' | 'beginner' | 'slabs' | 'none'
-const COLOUR_LAYERS={slopes:'slopes',expert:'rating',beginner:'ratingB',slabs:'ratingS'};
-function ratingVariant(){ return $('rating').checked?'expert':$('ratingB').checked?'beginner':$('ratingS').checked?'slabs':null; }
+// colour layers: slope steepness or one of the three risk methods. All colour the terrain, so at most one is on; none shows the
+// bare relief. localStorage 'layer': one of COLOUR_LAYERS or 'none'; the names are also the ids of the switches
+const COLOUR_LAYERS=['slopes','grm','snowcard','slabs'];
 function setLayer(name){
-  for(const [k,id] of Object.entries(COLOUR_LAYERS)) $(id).checked=k===name;
+  for(const k of COLOUR_LAYERS) $(k).checked=k===name;
   save('layer',name||'none');
   updateLegend();
-  panorama.setLayer(name,readFilter());
+  panorama.setLayer(name,readFilter()); updateNoData();
 }
-for(const [k,id] of Object.entries(COLOUR_LAYERS)) $(id).onchange=()=>setLayer($(id).checked?k:null);
+for(const k of COLOUR_LAYERS) $(k).onchange=()=>setLayer($(k).checked?k:null);
 $('bullOnStart').checked=load('bullOnStart')===true;
 $('bullOnStart').onchange=()=>save('bullOnStart',$('bullOnStart').checked);
-{ const l=load('layer'); setLayer(l==='none'?null:l in COLOUR_LAYERS?l:load('rating')===true?'expert':load('slopes')===false?null:'slopes'); } // older keys: 'slopes', 'rating' 
+{ const l=load('layer'); setLayer(l==='none'?null:COLOUR_LAYERS.includes(l)?l:'slopes'); } // also for layers that no longer exist
 $('contours').checked=load('contours')!==false; panorama.setContours($('contours').checked);
 $('contours').onchange=()=>{ save('contours',$('contours').checked); panorama.setContours($('contours').checked); };
 initMap({moveTo,fields:offlineFields,

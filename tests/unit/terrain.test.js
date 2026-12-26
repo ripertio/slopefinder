@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
-import { elev, elevBest, loadTile, maxSlopeAt, msa40At, terrain } from '../../js/terrain.js';
+import { elev, elevBest, loadTile, slopeAreaAt, steepestAt, terrain } from '../../js/terrain.js';
 import { LAT, LON, SLOPE, Z, slopeTile, TILE } from '../support/slope-tile.js';
 
 beforeAll(async () => {
@@ -15,9 +15,23 @@ test('decodes the tile and measures slope and aspect', () => {
   expect(t.aspect).toBeCloseTo(270, 1);
 });
 
-test('slope of the surroundings, for Munter and SLABS', () => {
-  expect(maxSlopeAt(LAT, LON, Z, 20)).toBeCloseTo(SLOPE, 0);
-  expect(Math.floor(msa40At(LAT, LON, Z))).toBe(SLOPE); // counted in 1° bins
+test('slope of the surroundings, for the risk methods', () => {
+  expect(steepestAt(LAT, LON, Z, 20)).toMatchObject({ gap: false });
+  expect(steepestAt(LAT, LON, Z, 20).deg).toBeCloseTo(SLOPE, 0);
+  const area = slopeAreaAt(LAT, LON, Z);
+  expect(Math.abs(area.msa - SLOPE)).toBeLessThan(.3); // counted in 0.25° bins
+  expect(area.gap).toBe(false);
+  expect(area.sectors.indexOf(Math.max(...area.sectors))).toBe(6); // faces west
+});
+
+test('at the edge of the fine tiles the coarser ones complete the search area', async () => {
+  const [, x, y] = TILE, west = LON - .49 * 360 / 2 ** Z; // 7 m from the edge, the fine neighbour is missing
+  expect(steepestAt(LAT, west, Z, 20).gap).toBe(true);
+  expect(slopeAreaAt(LAT, west, Z).gap).toBe(true);
+  for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) await loadTile(Z - 1, (x >> 1) + i, (y >> 1) + j);
+  expect(steepestAt(LAT, west, Z, 20).gap).toBe(false);
+  expect(steepestAt(LAT, west, Z, 20).deg).toBeGreaterThanOrEqual(SLOPE - .5); // the fine data still counts
+  expect(slopeAreaAt(LAT, west, Z).gap).toBe(false);
 });
 
 test('missing elevation data gives an unknown slope, not a flat one', () => {

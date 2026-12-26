@@ -88,7 +88,7 @@ export function aspectText(list,sep){
   return first===NAMES[i]?DE[first]:DE[first]+sep+DE[NAMES[i]];
 }
 const problemName=p=>p?PROBLEM[p.problemType]||p.problemType:'Kein Lawinenproblem angegeben';
-const maxLevel=b=>Math.max(0,...ratings(b).map(r=>LEVELS[r.mainValue][0]));
+export const maxLevel=b=>Math.max(0,...ratings(b).map(r=>LEVELS[r.mainValue][0]));
 function dangerText(b){
   const r=ratings(b);
   if(!r.length) return 'Keine Gefahrenstufe angegeben';

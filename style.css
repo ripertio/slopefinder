@@ -6,7 +6,7 @@
   --safe-t:max(var(--edge),env(safe-area-inset-top));--safe-b:max(12px,env(safe-area-inset-bottom));
   --safe-l:max(var(--edge),env(safe-area-inset-left));--safe-r:max(var(--edge),env(safe-area-inset-right));
   --chip-bottom:92px;--free-top:120px;--free-bottom:170px;        /* taken by chip/warning and legend, measured in app.js */
-  /* layer colours --c30..--c45, --s1..--s3, --ramp are set from js/theme.js */
+  /* layer colours --c30..--c45, --r0..--r3, --stop, --card-scale are set from js/theme.js */
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden}
@@ -89,11 +89,10 @@ canvas:active{cursor:grabbing}
 #dirTxt{display:block;width:5.4em;background:var(--face);border-radius:11px;padding:2px 0;font-size:12px;box-shadow:var(--shadow);text-align:center;font-variant-numeric:tabular-nums}
 .legend{padding:9px 12px;font-size:12px;align-items:center}
 .rscale{flex:1;display:flex;flex-direction:column;gap:2px;font-size:10.5px;line-height:1.1}
-.rscale i{display:block;height:8px;border-radius:4px;background:var(--ramp)}
-.rampSw{background:var(--ramp)!important}
 .rscale>span{display:flex;justify-content:space-between}
-.rscale>span:last-child{padding:0 6%}
-.rscale>.unit:last-child{justify-content:center}
+.rscale .steps{font-size:12px}
+.rscale i{display:block;height:8px;border-radius:4px;background:var(--card-scale)}
+.rscale>.unit{justify-content:center}
 .compass{flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;border:0;padding:0;background:none;white-space:nowrap;
   --face:var(--away);color:var(--away-ink)}
 .compass.here{--face:var(--here);color:var(--here-ink)}

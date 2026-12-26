@@ -1,6 +1,6 @@
-// Cases for the recorded Munter and SLABS results: bulletins x elevations x aspects on synthetic mountains,
-// always through munterAt() and slabsAt() as the app calls them.
-import { munterAt, slabsAt } from '../../js/panorama.js';
+// Cases for the recorded results of the three risk methods: bulletins x elevations x aspects on synthetic mountains,
+// always through grmAt(), snowcardAt() and slabsAt() as the app calls them.
+import { grmAt, slabsAt, snowcardAt } from '../../js/panorama.js';
 import { loadTile, tileXY } from '../../js/terrain.js';
 import { mountainTile } from './terrain.js';
 
@@ -34,13 +34,14 @@ const ELEVATIONS = [1300, 1599, 1850, 2150, 2900], ASPECTS = [0, 90, 180, 270];
 const PLACES = [[.0005, .0005, 14], [.0035, .0095, 14], [.0064, .0033, 13], [.002, .0098, 14], [.0066, .0100, 12], [.0045, .0060, 14]];
 
 const FIELDS = {
-  munter: ['cls', 'risk', 'L', 'm', 'r', 'msa', 'limit', 'cut'],
+  grm: ['cls', 'level', 'critical', 'r', 'deg'],
+  snowcard: ['cls', 'value', 'level', 'critical', 'r', 'deg'],
   slabs: ['cls', 'risk', 'rr', 'dl', 'msa', 'dce', 'aof'],
 };
 // JSON has no Infinity (depth inside a problem without elevation bounds)
-const pick = (r, fields) => r && fields.map(f => Number.isFinite(r[f]) ? +r[f].toFixed(6) : String(r[f]));
+const pick = (r, fields) => r && (r.stop ? ['stop'] : fields.map(f => Number.isFinite(r[f]) ? +r[f].toFixed(6) : String(r[f])));
 
-// -> { 'bulletin | 1300 m | 0° | place 0': { expert, beginner, slabs } }
+// -> { 'bulletin | 1300 m | 0° | place 0': { grm, snowcard, slabs } }
 export async function riskResults() {
   const realFetch = globalThis.fetch;
   globalThis.fetch = async url => new Response(mountainTile(...url.match(/(\d+)\/(\d+)\/(\d+)\.png$/).slice(1).map(Number)));
@@ -56,8 +57,8 @@ export async function riskResults() {
     for (const h of ELEVATIONS) for (const aspect of ASPECTS) {
       const place = n++ % PLACES.length, args = [b, ...at[place], h, aspect];
       out[`${name} | ${h} m | ${aspect}° | place ${place}`] = {
-        expert: pick(munterAt(...args, false), FIELDS.munter),
-        beginner: pick(munterAt(...args, true), FIELDS.munter),
+        grm: pick(grmAt(...args), FIELDS.grm),
+        snowcard: pick(snowcardAt(...args), FIELDS.snowcard),
         slabs: pick(slabsAt(...args), FIELDS.slabs),
       };
     }

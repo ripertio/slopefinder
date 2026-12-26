@@ -1,4 +1,4 @@
-// Avalanche risk after Munter (günstig / ungünstig) and SLABS. Pure calculation: no access to the page, the network
+// Avalanche risk after GRM, SnowCard and SLABS. Pure calculation: no access to the page, the network
 // or stored data. The caller passes the bulletin and the slopes around a point; heights come in through a lookup
 // heights(z,x,y) -> Float32Array of 256 x 256 metres, or undefined for a missing tile.
 
@@ -9,7 +9,6 @@ const TREELINE={lower:1600,upper:1900}; // assumption, chosen to include more te
 export const LEVELS={low:[1,'gering'],moderate:[2,'mäßig'],considerable:[3,'erheblich'],high:[4,'groß'],very_high:[5,'sehr groß']};
 export function bound(v,kind){ return v===undefined?null:v==='treeline'?TREELINE[kind]:+v; }
 export const ratings=b=>(b.dangerRatings||[]).filter(r=>LEVELS[r.mainValue]);
-const TAU=100, MIN_CRIT=1400, sig=x=>1/(1+Math.exp(-x));
 export function levelAt(b,h){ // rating that applies at this elevation; several periods of the day: the highest
   const r=ratings(b); if(!r.length) return 0;
   const fit=r.filter(x=>{ const lo=bound(x.elevation?.lowerBound,'lower'), hi=bound(x.elevation?.upperBound,'upper'); return (lo===null||h>=lo)&&(hi===null||h<hi); });
@@ -22,49 +21,76 @@ function coreProblems(b){
   if(ps.length&&ps.every(lv)){ const m=Math.max(...ps.map(lv)); ps=ps.filter(p=>lv(p)===m); }
   return ps;
 }
-// 0 = outside, 1 = inside the Kernzone; no problem named: everything above 1400 m counts as inside
-function coreMembership(ps,h,aspect){
-  if(!ps.length) return sig((h-MIN_CRIT)/TAU);
-  let m=0;
-  for(const p of ps){
-    if(p.aspects?.length&&!p.aspects.includes(aspect)) continue;
-    const lo=Math.max(bound(p.elevation?.lowerBound,'lower')??-Infinity,MIN_CRIT), hi=bound(p.elevation?.upperBound,'upper');
-    m=Math.max(m,sig((h-lo)/TAU)*(hi===null?1:sig((hi-h)/TAU)));
-  }
-  return m;
+
+// ---- core zone, the same for all methods ----
+const namesZone=p=>!!p.aspects?.length||bound(p.elevation?.lowerBound,'lower')!==null||bound(p.elevation?.upperBound,'upper')!==null;
+// problems with aspects or elevations; none if the bulletin names no core zone, or one problem concerns all slopes
+function coreZone(b){ const ps=coreProblems(b); return ps.every(namesZone)?ps:[]; }
+// how deep the point is inside the critical elevations of a problem, in metres; negative outside
+function depth(p,h){
+  const lo=bound(p.elevation?.lowerBound,'lower'), hi=bound(p.elevation?.upperBound,'upper');
+  return Math.min(lo===null?Infinity:h-lo, hi===null?Infinity:hi-h);
+}
+// aspect and elevation inside the core zone of the same problem; without a core zone everything is critical
+function isCritical(b,h,aspect){
+  const zone=coreZone(b), a=aspectName(aspect);
+  return !zone.length||zone.some(p=>(!p.aspects?.length||p.aspects.includes(a))&&depth(p,h)>=0);
+}
+// Result of every method: null without a danger level (the page shows all steep slopes), {stop,level} at level 5
+// (not calculated), else {cls,...}: 0 no colour, 1 green, above that the warning colours.
+const STOP=5;
+// Elevation data missing in the search area: what is known can already be a risk, but never low risk
+const checked=(r,gap)=>gap&&r.cls<=1?{...r,cls:0,unknown:true}:r;
+
+// ---- GRM, Graphical Reduction Method (SLF) ----
+// Outside the core zone one level lower. Limits: the line for less experienced people in the SLF graphic (40/35/30°),
+// continued to 25° at level 4; high risk from 5° above it.
+const GRM_RADIUS=[0,20,20,70,100];
+// steepest(r): {deg,gap} of the steepest place (about 20 x 20 m) within r metres, see steepestTile
+export function grm({bulletin,h,aspect,steepest}){
+  const given=levelAt(bulletin,h);
+  if(!given) return null;
+  if(given===STOP) return {stop:true,level:given};
+  const critical=isCritical(bulletin,h,aspect), level=critical?given:Math.max(1,given-1), r=GRM_RADIUS[level];
+  const {deg,gap}=steepest(r), limit=45-5*level;
+  return checked({method:'grm',cls:deg>=limit+5?3:deg>=limit?2:1,level,given,critical,r,deg,limit},gap);
 }
 
-// ---- günstig / ungünstig, area-wide (after Skitourenguru wiki a0004, a0023, a0055; not for routes) ----
-// 1. Danger level at the point: the bulletin's level for this elevation, one lower outside the Kernzone
-//    (critical aspects and elevations of the bulletin). Elevation bounds fade in over about ±200 m
-//    (logistic, tau 100 m); no Kernzone below 1400 m. Gliding snow counts only if it is the only problem.
-// 2. Steepest slope in the area that matters at that level (GRM): 20 m around the point at levels 1-2,
-//    the whole slope (70 m) at 3, slope and runout (100 m) at 4-5.
-// 3. Munter limits, 5° per level: level 1 <45°, 2 <40°, 3 <35°, 4 <30°, i.e. limit = 50° - 5° x level.
-//    ungünstig at or above the limit, grenzwertig within 5° below it, günstig below; nothing under 30°.
-const SEARCH_R={1:20,2:20,3:70,4:100,5:100};
-// limits: experienced = Munter (50° - 5° x level); beginner = SLF beginner method, 5° stricter (a0004)
-export const limitMunter=(level,beginner)=>50-5*level-(beginner?5:0);
-// maxSlope(r): steepest slope within r metres of the point
-export function munter({bulletin,h,aspect,beginner=false,maxSlope}){
+// ---- SnowCard (DAV) ----
+// Own implementation: start of yellow, orange and red in degrees, read from the two graphics at the middle of each level.
+// null: not reached before the graphic ends at 42°. No level is subtracted, the two tables make the difference.
+const CARD={
+  critical:[null,[34,38.5,null],[32.5,35,39],[30,31.5,34],[27,28,30]],
+  other:[null,[null,null,null],[38,null,null],[32,37,41],[27.5,29,31]]};
+const CARD_RADIUS=[0,20,40,70,100], CARD_MIN=27, CARD_MAX=42, CARD_FADE=3; // degrees; green fades into yellow over CARD_FADE
+// value for the colour: 0 green, 1 yellow, 2 orange, 3 red, continuous in between
+function cardValue(starts,deg){
+  const x=Math.min(deg,CARD_MAX), n=starts.filter(s=>s!==null&&x>=s).length; // n: colours reached
+  const from=n?starts[n-1]:starts[0]-CARD_FADE, to=starts[n]??null;
+  const v=to===null?n:Math.max(0,n+(x-from)/(to-from));
+  return deg>CARD_MAX?Math.max(1,v):v; // beyond the graphic: the colour reached, at least yellow
+}
+export function snowcard({bulletin,h,aspect,steepest}){
   const level=levelAt(bulletin,h);
-  if(!level) return null; // no level given: the page shows all steep slopes
-  const m=coreMembership(coreProblems(bulletin),h,aspectName(aspect)), L=Math.max(1,level-(1-m));
-  const r=SEARCH_R[Math.ceil(L-1e-9)], msa=maxSlope(r), limit=limitMunter(L,beginner);
-  // risk: 1 where grenzwertig starts (5° below the Munter limit), 2 at the limit, 3 at 5° above it
-  const risk=Math.max(0,Math.min(3,(msa-(limit-10))/5));
-  const cut=Math.min(30,limit); // below 30° nothing, unless the limit itself is lower (beginner, level 4)
-  const cls=msa<cut?0:risk>=2?3:risk>=1?2:1;
-  return {cls,risk,L,m,r,msa,limit,cut,beginner};
+  if(!level) return null;
+  if(level===STOP) return {stop:true,level};
+  const critical=isCritical(bulletin,h,aspect), r=CARD_RADIUS[level], {deg,gap}=steepest(r);
+  const value=cardValue(CARD[critical?'critical':'other'][level],deg);
+  // cls: 0 grey (under 27°), 1 green, 2 yellow, 3 orange, 4 red
+  return checked({method:'snowcard',cls:deg>=CARD_MIN?1+Math.floor(value):0,value,level,critical,r,deg},gap);
 }
 
 // ---- SLABS (Degraeuwe, Schmudlach, Winkler, Köhler 2024, Cold Regions Sci. Technol. 221, 104169, CC BY 4.0) ----
-// logit(p) = b0 + s1(MSA40) + b1*DL + s2(DCE) + b2*AOF. b1 = ln 4.3 and b2 = ln 3.4 from Table 1; the smoothers s1, s2
-// are not published as numbers: nodes from Table 1 (5° / 500 m steps) and Fig. 2, monotone cubic in between,
-// held at the maximum above 45° / 960 m (paper: 46° / 960 m; Table 1 gives a risk ratio of 1.0 from 45° to 50°). Shown as risk ratio to the average risk (RR); limits from
-// Fig. 3: elevated from RR 2.52, high from RR 6.73. The offset K is set so that DL 1, inside the critical aspects,
-// deep inside the critical elevation turns elevated at MSA40 = 40° (Fig. 3); with it all eight panels of Fig. 3
-// come out within ~1° and ~30 m.
+// logit(p) = b0 + s1(MSA40) + b1*DL + s2(DCE) + b2*AOF, used as relative risk f(MSA40) * 4.3^(DL-1) * g(DCE) * 3.4^AOF.
+// f: risk ratios of Table 1 multiplied up, logarithmic in between, constant outside. g: Table 1 (500 m steps) and Fig. 2c,
+// monotone cubic in between, held above 960 m (as the paper) and below -1000 m (no data).
+const logInterp=(xs,ys)=>x=>{
+  if(!(x>xs[0])) return x===x?ys[0]:NaN;
+  if(x>=xs[xs.length-1]) return ys[ys.length-1];
+  let i=0; while(x>xs[i+1]) i++;
+  return ys[i]*(ys[i+1]/ys[i])**((x-xs[i])/(xs[i+1]-xs[i]));
+};
+export const slopeFactor=logInterp([20,25,30,35,40,45],[1,2.9,9.6,47,150,210]);
 function pchip(xs,ys){
   const n=xs.length, h=[], d=[], m=new Array(n);
   for(let i=0;i<n-1;i++){ h[i]=xs[i+1]-xs[i]; d[i]=(ys[i+1]-ys[i])/h[i]; }
@@ -77,70 +103,97 @@ function pchip(xs,ys){
     return (2*t3-3*t2+1)*ys[i]+(t3-2*t2+t)*h[i]*m[i]+(-2*t3+3*t2)*ys[i+1]+(t3-t2)*h[i]*m[i+1];
   };
 }
-export const RR_DL=4.3, RR_AOF=3.4; // Table 1: per danger level (continuous), inside the critical aspects
-export const s1=pchip([0,10,15,20,25,30,35,40,45],[-12.05,-12.05,-11.85,-11.10,-10.03,-8.84,-7.25,-6.09,-5.75]);
-export const s2=pchip([-1000,-750,-500,-250,0,250,500,750,960],[-12.1,-11.05,-10.22,-9.33,-8.55,-7.95,-7.56,-7.47,-7.46]); // below -1000 m held (no data)
-const SL_B1=Math.log(RR_DL), SL_B2=Math.log(RR_AOF), SL_K=Math.log(2.52)-(s1(40)+s2(960)+SL_B1+SL_B2);
-const SL_LO=Math.log(2.52), SL_STEP=Math.log(6.73/2.52);
+const logElevation=pchip([-1000,-750,-500,-250,0,250,500,750,960],[-3.55,-2.5,-1.67,-.78,0,.6,.99,1.08,1.09]); // natural log
+export const elevationFactor=dce=>Math.exp(logElevation(dce));
+const RR_DL=4.3, RR_AOF=3.4, ELEVATED=2.52, HIGH=6.73; // Table 1; limits as multiples of the average risk, Fig. 3
+// average risk on this scale: level 1 inside the critical aspects, deep inside the critical elevations, turns elevated at 40° (Fig. 3)
+const AVERAGE=slopeFactor(40)*elevationFactor(1000)*RR_AOF/ELEVATED;
 // level 1 without a core zone: the paper's risk-based default (W over N to SE, above 2000 m)
-const SL_L1={aspects:['W','NW','N','NE','E','SE'],elevation:{lowerBound:'2000'}};
-// msa40(): slope of the area around the point, see msa40Tile
-export function slabs({bulletin,h,aspect,msa40}){
+const LEVEL1={aspects:['W','NW','N','NE','E','SE'],elevation:{lowerBound:'2000'}};
+// area(): the slope area around the point, {msa, sectors, gap}, see slopeAreaTile
+export function slabs({bulletin,h,aspect,area}){
   const dl=levelAt(bulletin,h);
-  if(!dl) return null; // no level given: all steep slopes
-  let ps=coreProblems(bulletin); if(!ps.length&&dl===1) ps=[SL_L1];
-  const a=aspectName(aspect);
-  // core zone per problem: depth inside the critical elevation (DCE) and critical aspect (AOF, here the point's own
-  // aspect instead of the share of aspects in the slope area); several problems: the most critical one
-  let best=-Infinity, dce=960, aof=1;
-  if(!ps.length) best=s2(960)+SL_B2; // a level but no core zone: everything counts as inside
-  for(const p of ps){
-    const plo=bound(p.elevation?.lowerBound,'lower'), phi=bound(p.elevation?.upperBound,'upper');
-    const e=Math.min(plo===null?Infinity:h-plo, phi===null?Infinity:phi-h), f=!p.aspects?.length||p.aspects.includes(a)?1:0;
-    const v=s2(Math.min(e,960))+SL_B2*f;
-    if(v>best){ best=v; dce=e; aof=f; }
+  if(!dl) return null;
+  if(dl===STOP) return {stop:true,level:dl};
+  let zone=coreZone(bulletin); if(!zone.length&&dl===1) zone=[LEVEL1];
+  const {msa,sectors,gap}=area(), cells=sectors.reduce((a,b)=>a+b,0), own=NAMES.indexOf(aspectName(aspect));
+  // AOF: share of the cells over 25° that face a critical aspect; no such cell: the aspect of the point
+  const share=p=>!p.aspects?.length?1:cells?NAMES.reduce((sum,n,i)=>sum+(p.aspects.includes(n)?sectors[i]:0),0)/cells:+p.aspects.includes(NAMES[own]);
+  let best=0, dce=Infinity, aof=1;
+  if(!zone.length) best=elevationFactor(Infinity)*RR_AOF; // a level but no core zone: everything counts as inside
+  for(const p of zone){ // several problems: the most critical one
+    const d=depth(p,h), f=share(p), v=elevationFactor(d)*RR_AOF**f;
+    if(v>best){ best=v; dce=d; aof=f; }
   }
-  const msa=msa40(), rr=Math.exp(SL_K+s1(msa)+SL_B1*dl+best), risk=1+(Math.log(rr)-SL_LO)/SL_STEP;
-  // 0..3 on a log scale: 1 = elevated (RR 2.52), 2 = high (RR 6.73); white below 0 (RR < 0.94, below average)
-  return {slabs:true,cls:risk<0?0:risk<1?1:risk<2?2:3,risk:Math.min(3,risk),rr,dl,msa,dce,aof};
+  const rr=slopeFactor(msa)*RR_DL**(dl-1)*best/AVERAGE, risk=1+Math.log(rr/ELEVATED)/Math.log(HIGH/ELEVATED);
+  // risk on a log scale: 1 = elevated, 2 = high; below 0 (RR < 0.94) the risk is below average: lighter green
+  return checked({method:'slabs',cls:risk>=2?3:risk>=1?2:1,below:risk<0,risk:Math.min(3,risk),rr,dl,msa,dce,aof},gap);
 }
 
-// ---- slope around a point, for a whole terrain tile ----
-// MSA40: 85th percentile of the slope in the relevant slope area (control radius 40 m). The paper's area follows
-// terrain folds; here a square of the same area as a 40 m circle (70 m side)
-export const msa40Tile=(heights,z,X,Y)=>pctSlopeTile(heights,z,X,Y,35,.85);
-function pctSlopeTile(heights,z,X,Y,half,q){
-  const {s,N,P}=slopeGrid(heights,z,X,Y,half), w=2*P+1, k=Math.ceil(q*w*w), out=new Float32Array(65536), hist=new Int32Array(91);
-  const bin=v=>Math.min(90,Math.floor(v));
+// ---- slopes around a point, for a whole terrain tile ----
+// gap: 1 where elevation data is missing in the area; the values then come from the known part (NaN if there is none)
+const mpp=(z,Y)=>40075016*Math.cos(tileLat(z,Y+.5)*Math.PI/180)/(256*2**z); // metres per pixel
+// steepest place of about 20 x 20 m (mean slope of the cells in it) within r metres
+export function steepestTile(heights,z,X,Y,r){
+  const m=mpp(z,Y), R=Math.floor(r/m), B=Math.max(0,Math.round((20/m-1)/2)); // reach and half patch in cells; 0 on coarse tiles
+  const {s,N}=slopeGrid(heights,z,X,Y,R+B), M=256+2*R, w=2*B+1;
+  // mean of the known cells of each patch; NaN if it has none
+  const patch=new Float32Array(M*M), holes=new Uint8Array(M*M);
+  for(let j=0;j<M;j++) for(let i=0;i<M;i++){
+    let sum=0, n=0;
+    for(let jj=0;jj<w;jj++) for(let ii=0;ii<w;ii++){ const v=s[(j+jj)*N+i+ii]; if(v===v){ sum+=v; n++; } }
+    patch[j*M+i]=n?sum/n:-1; holes[j*M+i]=n<w*w?1:0;
+  }
+  // highest value in a circle: per row of the circle two overlapping windows of 2^k cells
+  const highest=(from,out)=>{
+    const steps=[from];
+    for(let k=1;2**k<=2*R+1;k++){ const a=steps[k-1], b=a.slice(), o=2**(k-1); for(let j=0;j<M;j++) for(let i=0;i+2*o<=M;i++){ const v=a[j*M+i+o]; if(v>b[j*M+i]) b[j*M+i]=v; } steps.push(b); }
+    out.fill(-1);
+    for(let dy=-R;dy<=R;dy++){
+      const half=Math.floor(Math.sqrt((r/m)**2-dy*dy)), k=Math.floor(Math.log2(2*half+1)), a=steps[k], end=2*half+1-2**k;
+      for(let j=0;j<256;j++){ let p=(j+R+dy)*M+R-half; for(let i=0;i<256;i++,p++){ const v=a[p]>a[p+end]?a[p]:a[p+end]; if(v>out[j*256+i]) out[j*256+i]=v; } }
+    }
+    return out;
+  };
+  const deg=highest(patch,new Float32Array(65536)), gap=new Uint8Array(65536);
+  if(holes.includes(1)) gap.set(highest(holes,new Int8Array(65536)));
+  for(let i=0;i<65536;i++) if(deg[i]<0) deg[i]=NaN;
+  return {deg,gap};
+}
+// Slope area of SLABS. msa: 85th percentile of the slope (MSA40, control radius 40 m). sectors: cells over 25° per aspect
+// N..NW, 8 numbers per point. The paper's area follows terrain folds; here a square of the area of a 40 m circle (70 m side)
+export function slopeAreaTile(heights,z,X,Y){
+  const P=Math.round(35/mpp(z,Y)), {s,a,N}=slopeGrid(heights,z,X,Y,P), w=2*P+1; // P 0 = the pixel's own slope (coarse tiles far away)
+  const msa=new Float32Array(65536), gap=new Uint8Array(65536), sectors=new Uint8Array(65536*8), hist=new Int32Array(361), sect=new Int32Array(8);
+  let known;
+  const count=(o,n)=>{ const v=s[o]; if(v!==v) return; known+=n; hist[Math.floor(v*4)]+=n; if(v>25) sect[a[o]]+=n; };
   for(let j=0;j<256;j++){
-    hist.fill(0);
-    for(let jj=0;jj<w;jj++) for(let ii=0;ii<w;ii++) hist[bin(s[(j+jj)*N+ii])]++;
+    hist.fill(0); sect.fill(0); known=0;
+    for(let jj=0;jj<w;jj++) for(let ii=0;ii<w;ii++) count((j+jj)*N+ii,1);
     for(let i=0;i<256;i++){
-      if(i){ for(let jj=0;jj<w;jj++){ const o=(j+jj)*N+i; hist[bin(s[o-1])]--; hist[bin(s[o+w-1])]++; } }
-      let c=0, b=0; while(c+hist[b]<k){ c+=hist[b]; b++; }
-      out[j*256+i]=b+(k-c-.5)/hist[b]; // inside the 1° bin
+      if(i) for(let jj=0;jj<w;jj++){ const o=(j+jj)*N+i; count(o-1,-1); count(o+w-1,1); }
+      const q=j*256+i;
+      if(known<w*w) gap[q]=1;
+      sectors.set(sect,q*8);
+      if(!known){ msa[q]=NaN; continue; }
+      const k=Math.ceil(.85*known); let c=0, b=0; while(c+hist[b]<k){ c+=hist[b]; b++; }
+      msa[q]=(b+(k-c-.5)/hist[b])/4; // inside the 0.25° bin
     }
   }
-  return out;
+  return {msa,sectors,gap};
 }
-// slope grid of a tile with a border of P pixels (half-width in metres) from the neighbour tiles
-function slopeGrid(heights,z,X,Y,r){
-  const mpp=40075016*Math.cos(tileLat(z,Y+.5)*Math.PI/180)/(256*2**z), P=Math.round(r/mpp), N=256+2*P; // 0 = the pixel's own slope (coarse tiles far away)
+// slope (s, degrees, NaN without data) and aspect sector (a, 0 = N .. 7 = NW) of a tile and P pixels around it
+function slopeGrid(heights,z,X,Y,P){
+  const m=mpp(z,Y), N=256+2*P;
   const nb=[]; for(let j=-1;j<=1;j++) for(let i=-1;i<=1;i++) nb.push(heights(z,X+i,Y+j));
   const hAt=(gx,gy)=>{ const d=nb[((gy>>8)-Y+1)*3+(gx>>8)-X+1]; return d?d[(gy&255)*256+(gx&255)]:NaN; };
-  const s=new Float32Array(N*N), x0=X*256-P, y0=Y*256-P;
+  const s=new Float32Array(N*N), a=new Uint8Array(N*N), x0=X*256-P, y0=Y*256-P;
   for(let j=0;j<N;j++) for(let i=0;i<N;i++){
     const gx=x0+i, gy=y0+j;
-    const dx=(hAt(gx+1,gy)-hAt(gx-1,gy))/(2*mpp), dy=(hAt(gx,gy+1)-hAt(gx,gy-1))/(2*mpp);
-    const v=Math.atan(Math.hypot(dx,dy))*57.29578; s[j*N+i]=v===v?v:0; // missing neighbour tile: ignored
+    const dx=(hAt(gx+1,gy)-hAt(gx-1,gy))/(2*m), dy=(hAt(gx,gy+1)-hAt(gx,gy-1))/(2*m); // y grows to the south
+    s[j*N+i]=Math.atan(Math.hypot(dx,dy))*57.29578;
+    a[j*N+i]=Math.round(Math.atan2(-dx,dy)*4/Math.PI+8)%8;
   }
-  return {s,N,P};
+  return {s,a,N};
 }
 const tileLat=(z,y)=>Math.atan(Math.sinh(Math.PI*(1-2*y/2**z)))*180/Math.PI;
-// steepest slope within r metres, per tile and radius (square window, a little larger than the circle)
-export function maxSlopeTile(heights,z,X,Y,r){
-  const {s,N,P}=slopeGrid(heights,z,X,Y,r), w=2*P+1, tmp=new Float32Array(N*256), out=new Float32Array(65536);
-  for(let j=0;j<N;j++) for(let i=0;i<256;i++){ let mx=0; const o=j*N+i; for(let k=0;k<w;k++){ const v=s[o+k]; if(v>mx) mx=v; } tmp[j*256+i]=mx; }
-  for(let j=0;j<256;j++) for(let i=0;i<256;i++){ let mx=0; for(let k=0;k<w;k++){ const v=tmp[(j+k)*256+i]; if(v>mx) mx=v; } out[j*256+i]=mx; }
-  return out;
-}

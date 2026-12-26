@@ -1,13 +1,14 @@
 // Terrain: elevation tiles (own LiDAR tiles in tiles/, AWS Terrain Tiles elsewhere), heights, slope and aspect.
 // Loaded tiles stay in this module; everyone else asks by position.
 import {fmt} from './util.js';
-import {msa40Tile,maxSlopeTile} from './risk.js';
+import {slopeAreaTile,steepestTile} from './risk.js';
 
 const TILE='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
 const LOCAL='tiles/'; // built by scripts/build_tiles.py; manifest lists the tiles and their source resolution
 export const MAXD=25000; // how far the panorama looks, in metres
 let local={tiles:{},zooms:[]};
-const tiles=new Map(); // '<z>/<x>/<y>' -> loading, ':d' -> heights, ':m<r>' and ':p40' -> slope grids for js/risk.js
+const tiles=new Map(); // '<z>/<x>/<y>' -> loading, ':d' -> heights
+const grids=new Map(); // '<z>/<x>/<y>' -> {'s<r>' and 'area': slope grids for js/risk.js}
 
 // finest tiles as far out as they still add detail: slopes are measured over 2 tile pixels
 // (z14 13 m, z13 26 m, z12 52 m), a screen pixel is 1/8° (9 m at 4 km, 22 m at 10 km, 44 m at 20 km)
@@ -75,6 +76,8 @@ export function loadTile(z,x,y){
       for(let i=0;i<65536;i++) h[i]=p[4*i]*256+p[4*i+1]+p[4*i+2]/256-32768;
     }
     tiles.set(key+':d',h);
+    // slope grids reach into the neighbour tiles: calculate those around the new tile again
+    for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) grids.delete(`${z}/${x+i}/${y+j}`);
   })().catch(e=>{ tiles.delete(key); throw e; })); // allow a retry, e.g. back online
   return tiles.get(key);
 }
@@ -120,7 +123,7 @@ export async function loadArea(lat,lon,onProgress){
   }));
   return missing; // offline outside a saved area: render what is there, but say so
 }
-export const clearTiles=()=>tiles.clear();
+export const clearTiles=()=>{ tiles.clear(); grids.clear(); };
 // own tiles, for the offline fields
 export const hasOwnTile=key=>key in local.tiles;
 export const hasOwnZoom=z=>local.zooms.includes(z);
@@ -128,11 +131,26 @@ export const ownTileUrl=key=>new URL(LOCAL+key+'.png',location.href).href;
 
 // ---- slope grids for js/risk.js, calculated once per tile ----
 const heights=(z,x,y)=>tiles.get(`${z}/${x}/${y}:d`);
-function slopeAt(la,lo,z,kind,tile){
-  const [tx,ty]=tileXY(la,lo,z), X=Math.floor(tx), Y=Math.floor(ty), key=`${z}/${X}/${Y}:${kind}`;
-  let g=tiles.get(key); if(!g){ g=tile(X,Y); tiles.set(key,g); }
-  return g[Math.min(255,Math.floor((ty-Y)*256))*256+Math.min(255,Math.floor((tx-X)*256))];
+function gridAt(la,lo,z,kind,tile){ // -> [grid of the tile, index of the point in it]
+  const [tx,ty]=tileXY(la,lo,z), X=Math.floor(tx), Y=Math.floor(ty), key=`${z}/${X}/${Y}`;
+  if(!grids.has(key)) grids.set(key,{});
+  const g=grids.get(key)[kind]??=tile(X,Y);
+  return [g,Math.min(255,Math.floor((ty-Y)*256))*256+Math.min(255,Math.floor((tx-X)*256))];
 }
-// steepest slope within r metres, and the slope of the area around the point as SLABS uses it
-export const maxSlopeAt=(la,lo,z,r)=>slopeAt(la,lo,z,'m'+r,(X,Y)=>maxSlopeTile(heights,z,X,Y,r));
-export const msa40At=(la,lo,z)=>slopeAt(la,lo,z,'p40',(X,Y)=>msa40Tile(heights,z,X,Y));
+// At the edge of the fine tiles a part of the search area can be missing: coarser tiles complete it, and the
+// higher of the two values counts. gap stays true only if no zoom covers the area.
+// steepest place within r metres (GRM, SnowCard)
+export function steepestAt(la,lo,z,r){
+  const [g,i]=gridAt(la,lo,z,'s'+r,(X,Y)=>steepestTile(heights,z,X,Y,r)), deg=g.deg[i];
+  if(!g.gap[i]) return {deg,gap:false};
+  const c=z>11?steepestAt(la,lo,z-1,r):null;
+  return {deg:c?higher(deg,c.deg):deg,gap:!c||c.gap};
+}
+const higher=(a,b)=>a!==a?b:b!==b?a:Math.max(a,b); // NaN = unknown
+// slope area around the point (SLABS)
+export function slopeAreaAt(la,lo,z){
+  const [g,i]=gridAt(la,lo,z,'area',(X,Y)=>slopeAreaTile(heights,z,X,Y)), msa=g.msa[i];
+  const c=g.gap[i]&&z>11?slopeAreaAt(la,lo,z-1):null;
+  if(c&&!c.gap) return {...c,msa:higher(msa,c.msa)};
+  return {msa,sectors:g.sectors.subarray(i*8,i*8+8),gap:!!g.gap[i]};
+}

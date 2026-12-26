@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
-import { colour, munterAt, RATING_NAME, ratingText, slabsAt } from '../../js/panorama.js';
+import { colour, grmAt, ratingText, slabsAt, snowcardAt } from '../../js/panorama.js';
 import { loadTile } from '../../js/terrain.js';
-import { LAT, LON, SLOPE, Z, slopeTile, TILE } from '../support/slope-tile.js';
+import { LAT, LON, Z, slopeTile, TILE } from '../support/slope-tile.js';
 
 const { bulletins: [b] } = JSON.parse(readFileSync(new URL('../fixtures/bulletin.json', import.meta.url), 'utf8'));
 beforeAll(async () => {
@@ -11,39 +11,28 @@ beforeAll(async () => {
 });
 afterAll(() => vi.unstubAllGlobals());
 
-// The bulletin says level 2; limit = 50° - 5° x level, beginners 5° stricter, grenzwertig within 5° below.
-describe('rating of the 38° slope', () => {
-  const rate = (aspect, beginner) => munterAt(b, LAT, LON, Z, 3000, aspect, beginner);
-
-  test.each([
-    ['experienced, critical aspect', 0, false, 40, 'grenzwertig'],
-    ['beginner, critical aspect', 0, true, 35, 'ungünstig'],
-    ['experienced, other aspect (one level lower)', 180, false, 45, 'günstig'],
-    ['beginner, other aspect (one level lower)', 180, true, 40, 'grenzwertig'],
-  ])('%s', (_, aspect, beginner, limit, name) => {
-    const r = rate(aspect, beginner);
-    expect(r.limit).toBeCloseTo(limit, 1);
-    expect(r.msa).toBeCloseTo(SLOPE, 0);
-    expect(RATING_NAME[r.cls]).toBe(name);
-  });
+// tile: 38° slope; bulletin: level 2, critical NW-E above 1600 m
+test('tap text says method, result and what it is based on', () => {
+  const at = (rate, aspect) => ratingText(rate(b, LAT, LON, Z, 3000, aspect));
+  expect(at(grmAt, 0)).toBe('GRM: erhöhtes Risiko, Stufe 2, kritische Lage, steilste Stelle im Umkreis von 20 m 38° (erhöht ab 35°, hoch ab 40°)');
+  expect(at(grmAt, 180)).toBe('GRM: tiefes Risiko, Stufe 1 statt 2, keine kritische Lage, steilste Stelle im Umkreis von 20 m 38° (erhöht ab 40°, hoch ab 45°)');
+  expect(at(snowcardAt, 0)).toBe('SnowCard: Orange, Stufe 2, ungünstig, steilste Stelle im Umkreis von 40 m 38°');
+  expect(at(slabsAt, 0)).toMatch(/^SLABS: [\d.,]+× Durchschnittsrisiko, Stufe 2,.* kritische Expositionen 0 %$/); // the slope faces west
+  expect(ratingText({ method: 'snowcard', cls: 0, level: 2, critical: true, r: 40, deg: 20 })).toContain('unter 27° nicht bewertet');
+  expect(ratingText({ method: 'snowcard', cls: 2, level: 1, critical: false, r: 20, deg: 45 })).toContain('über 42° endet die Grafik');
+  expect(ratingText({ stop: true, level: 5 })).toBe('Stufe 5: Verzicht');
+  expect(ratingText({ method: 'grm', cls: 0, unknown: true })).toContain('Höhendaten fehlen');
 });
 
-test('SLABS info gives the multiple of the average risk, without the Munter terms', () => {
-  const text = ratingText(slabsAt(b, LAT, LON, Z, 3000, 0));
-  expect(text).toMatch(/^SLABS: [\d.,]+× Durchschnittsrisiko, Stufe 2,/);
-  expect(text).not.toMatch(/günstig|grenzwertig|von 3/);
-  expect(ratingText(munterAt(b, LAT, LON, Z, 3000, 0, false))).toMatch(/^grenzwertig \(1,6 von 3\)/);
+test('missing elevation data nearby: steep slopes stay coloured, never green', () => {
+  const rt = { method: 'grm', cls: 0, unknown: true };
+  const [slopes, , rated] = colour({ slope: 38, aspect: 0 }, 3000, 0, rt, true, { mode: 'slope' }, null);
+  expect(rated).toEqual(slopes);
 });
 
-test('SLABS colours in three fixed steps, the Munter layers in a continuous ramp', () => {
-  const rated = rt => colour({ slope: 38, aspect: 0 }, 3000, 0, rt, true, { mode: 'slope' }, null)[2];
-  const slabs = (cls, risk) => rated({ slabs: true, cls, risk });
-  expect(slabs(2, 1.1)).toEqual(slabs(2, 1.9));
-  const steps = [slabs(1, .5), slabs(2, 1.5), slabs(3, 2.5)];
-  expect(new Set(steps.map(String)).size).toBe(3);
-  expect(steps[0][1]).toBeGreaterThan(steps[0][0]); // green
-  expect(steps[2][0]).toBeGreaterThan(steps[2][1]); // red
-  expect(rated({ cls: 2, risk: 1.1 })).not.toEqual(rated({ cls: 2, risk: 1.9 }));
+test('SnowCard under 27° stays grey', () => {
+  const [, relief, rated] = colour({ slope: 20, aspect: 0 }, 3000, 0, { method: 'snowcard', cls: 0, value: 0 }, true, { mode: 'slope' }, null);
+  expect(rated).toEqual(relief);
 });
 
 describe('without a usable bulletin all steep slopes are coloured', () => {

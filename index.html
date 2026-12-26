@@ -38,9 +38,9 @@
 </div>
 <div id="layers" class="card layers" role="group" aria-label="Ebenen" hidden>
   <label class="layer"><span class="sw" style="background:linear-gradient(to right,var(--c30) 25%,var(--c35) 25% 50%,var(--c40) 50% 75%,var(--c45) 75%)"></span><span class="name">Hangneigung</span><input id="slopes" type="checkbox" checked></label>
-  <label class="layer"><span class="sw rampSw"></span><span class="name">Günstig / ungünstig<small>Erfahrene · Munter</small></span><input id="rating" type="checkbox"></label>
-  <label class="layer"><span class="sw rampSw"></span><span class="name">Günstig / ungünstig<small>Einsteiger · 5° strenger</small></span><input id="ratingB" type="checkbox"></label>
-  <label class="layer"><span class="sw" style="background:linear-gradient(to right,var(--s1) 33%,var(--s2) 33% 67%,var(--s3) 67%)"></span><span class="name">SLABS-Risiko<small>Modell von Skitourenguru/SLF</small></span><input id="ratingS" type="checkbox"></label>
+  <label class="layer"><span class="sw" style="background:linear-gradient(to right,var(--r1) 33%,var(--r2) 33% 67%,var(--r3) 67%)"></span><span class="name">GRM<small>Reduktionsmethode, SLF</small></span><input id="grm" type="checkbox"></label>
+  <label class="layer"><span class="sw" style="background:var(--card-scale)"></span><span class="name">SnowCard<small>Risikocheck, DAV</small></span><input id="snowcard" type="checkbox"></label>
+  <label class="layer"><span class="sw" style="background:linear-gradient(to right,var(--r0) 25%,var(--r1) 25% 50%,var(--r2) 50% 75%,var(--r3) 75%)"></span><span class="name">SLABS<small>Statistisches Modell</small></span><input id="slabs" type="checkbox"></label>
   <label class="layer"><span class="sw"><svg viewBox="0 0 34 22" width="34" height="22" fill="none" stroke="#161616"><path d="M-2 17c8-6 14 2 22-3s10-6 16-5" stroke-width="1.8" opacity=".6"/><path d="M-2 11c7-5 13 1 20-3s11-5 18-4" stroke-width="1" opacity=".4"/><path d="M-2 5c7-4 12 1 19-2s12-4 19-3" stroke-width="1" opacity=".4"/></svg></span><span class="name">Höhenlinien</span><input id="contours" type="checkbox" checked></label>
 </div>
 <div id="status" class="status" hidden></div>
@@ -51,8 +51,10 @@
   <div id="noData" class="nodata" hidden><i></i>keine Höhendaten: nicht geprüft</div>
   <div id="legend" class="card legend">
     <span class="lg-slope"><b style="color:var(--c30)">■</b> 30–35°</span><span class="lg-slope"><b style="color:var(--c35)">■</b> 35–40°</span><span class="lg-slope"><b style="color:var(--c40)">■</b> 40–45°</span><span class="lg-slope"><b style="color:var(--c45)">■</b> &gt;45°</span>
-    <span class="lg-rating rscale" hidden><i id="ramp"></i><span><span>0</span><span>1</span><span>2</span><span>3</span></span><span><span>günstig</span><span>grenzwertig</span><span>ungünstig</span></span></span>
-    <span class="lg-slabs rscale" hidden><span style="font-size:12px"><span><b style="color:var(--s1)">■</b> 1–2,5×</span><span><b style="color:var(--s2)">■</b> 2,5–6,7×</span><span><b style="color:var(--s3)">■</b> &gt;6,7×</span></span><span class="unit">× Durchschnittsrisiko</span></span>
+    <span class="lg-grm rscale" hidden><span class="steps"><span><b style="color:var(--r1)">■</b> tief</span><span><b style="color:var(--r2)">■</b> erhöht</span><span><b style="color:var(--r3)">■</b> hoch</span></span><span class="unit">GRM · Risiko</span></span>
+    <span class="lg-snowcard rscale" hidden><i></i><span><span>Grün</span><span>Gelb</span><span>Orange</span><span>Rot</span></span><span class="unit">SnowCard · grau: unter 27° nicht bewertet</span></span>
+    <span class="lg-slabs rscale" hidden><span class="steps"><span><b style="color:var(--r0)">■</b> &lt;1×</span><span><b style="color:var(--r1)">■</b> 1–2,5×</span><span><b style="color:var(--r2)">■</b> 2,5–6,7×</span><span><b style="color:var(--r3)">■</b> &gt;6,7×</span></span><span class="unit">SLABS · × Durchschnittsrisiko</span></span>
+    <span class="lg-stop" hidden><b style="color:var(--stop)">■</b> Stufe 5: Verzicht</span>
   </div>
   <div class="row">
     <button id="mapBtn" class="pos" aria-label="Karte: Standpunkt wählen"><img src="icons/ui/pin.svg" width="18" height="18" alt=""><span id="posTxt"></span></button>
@@ -95,15 +97,19 @@
     <p>Höhendaten: Bodensee bis Davos, St. Gallen bis Reutte (Allgäu, Vorarlberg, Arlberg, Ostschweiz, Liechtenstein) 10–20 m LiDAR, sonst gröber. Hänge können steiler sein als dargestellt.</p>
     <p>Nicht berücksichtigt: Auslaufzonen, lokale Triebschneeansammlungen, Schneedeckenaufbau.</p>
     <p>Waldgrenze angenommen mit 1600 m (Untergrenze) bzw. 1900 m (Obergrenze).</p>
-    <p>SLABS-Risiko: eigene Umsetzung des Modells aus B. Degraeuwe, G. Schmudlach, K. Winkler, J. Köhler (2024):
+    <p>Risiko-Ebenen (GRM, SnowCard, SLABS): eigene Umsetzungen, flächig statt für eine Route. „Kritisch“ heißt: Exposition und Höhe liegen in der Kernzone des Lageberichts;
+      nennt er keine, gilt bei GRM und SnowCard alles als kritisch. Ein Lagebericht für das ganze Panorama, ohne Zwischenstufen, Wald und spontane Lawinen. Bei Stufe 5 keine Bewertung: Verzicht.
+      Ohne gültigen Lagebericht zeigen die Ebenen alle Steilhänge. Die Methoden können sich widersprechen; im Zweifel zählt die strengere. Sie ersetzen nicht die Beurteilung im Gelände.</p>
+    <p>GRM: Grafische Reduktionsmethode des SLF, beschrieben im <a href="https://wiki.skitourenguru.com/de/articles/a0004.html" target="_blank" rel="noopener">Skitourenguru-Wiki</a>.
+      Außerhalb der Kernzone eine Stufe tiefer. Steilste Stelle (etwa 20 × 20 m) im Umkreis von 20 m (Stufe 1–2), 70 m (3) bzw. 100 m (4). Erhöht ab 40/35/30/25° bei Stufe 1/2/3/4, hoch ab 5° darüber.</p>
+    <p>SnowCard: nach dem <a href="https://www.alpenverein.de/artikel/3-fragen-zum-risikocheck-mit-der-snowcard_72eba809-63ae-4d59-94fa-e364d970bc38" target="_blank" rel="noopener">Risikocheck des Deutschen Alpenvereins</a>,
+      Grenzwerte aus den Grafiken „günstig“ und „ungünstig“ abgelesen, kein Angebot des DAV. Unter 27° nicht bewertet, auch wenn GRM oder SLABS dort schon erhöhtes Risiko zeigen; über 42° endet die Grafik, die erreichte Farbe bleibt (mindestens Gelb).
+      Umkreis 20/40/70/100 m bei Stufe 1/2/3/4: vereinfacht, der DAV verlangt ab Stufe 3 den ganzen Hang mit Auslauf, bei Stufe 4 auch Gegenhänge.</p>
+    <p>SLABS: Modell aus B. Degraeuwe, G. Schmudlach, K. Winkler, J. Köhler (2024):
       <a href="https://doi.org/10.1016/j.coldregions.2024.104169" target="_blank" rel="noopener">SLABS: An improved probabilistic method to assess the avalanche risk on backcountry ski tours</a>,
-      Cold Regions Science and Technology 221, 104169, CC BY 4.0. Die Glättungskurven sind im Paper nur als Grafik und Tabelle (5°- und 500-m-Schritte) angegeben
-      und hier daraus rekonstruiert; Grenzen erhöht/hoch beim 2,52- bzw. 6,73-fachen Durchschnittsrisiko (Abb. 3). Vereinfacht: Hangbereich als 70-m-Quadrat statt
-      Geländeform, Exposition des Punkts statt Anteil der Expositionen im Hang. Trainiert mit Schweizer Unfällen und Lageberichten bis Stufe 4. Nicht das Verfahren auf skitourenguru.ch (dort für Routen und mit weiteren Anpassungen).</p>
-    <p>Günstig / ungünstig: eigene Umsetzung der im <a href="https://wiki.skitourenguru.com/de/articles/a0004.html" target="_blank" rel="noopener">Skitourenguru-Wiki</a>
-      beschriebenen Regeln (Grafische Reduktionsmethode mit Munter-Grenzen für Erfahrene bzw. 5° strengeren SLF-Einsteiger-Grenzen, Kernzone mit Ein-Stufen-Regel), flächig, nicht für Routen.
-      Steilste Stelle im Umkreis von 20 m (Stufe 1–2), 70 m (3) bzw. 100 m (4). Ein Lagebericht für das ganze Panorama,
-      ohne Zwischenstufen, Wald und spontane Lawinen. Ersetzt nicht die Beurteilung im Gelände.</p>
+      Cold Regions Science and Technology 221, 104169, CC BY 4.0. Kurven aus Tabelle 1 und Abb. 2 rekonstruiert; erhöht ab dem 2,52-fachen, hoch ab dem 6,73-fachen Durchschnittsrisiko (Abb. 3).
+      Vereinfacht: Hangbereich als 70-m-Quadrat statt Geländeform, Anteil kritischer Expositionen nach Fläche statt nach Winkelbereich. Stufe 1 ohne Kernzone: West über Nord bis Südost über 2000 m gilt als kritisch.
+      Trainiert mit Schweizer Unfällen und Lageberichten bis Stufe 4. Nicht das Verfahren auf skitourenguru.ch (dort für Routen und mit weiteren Anpassungen).</p>
     <p>Gelände: Digital LiDAR-Terrain Models of Europe (Version 25). Collected and resampled by Sonny. CC BY 4.0.
       Außerhalb: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Mapzen Terrain Tiles und ihre Quellen</a>.
       Lagebericht: <a href="https://www.avalanches.org/" target="_blank" rel="noopener">EAWS-Lawinenwarndienste</a>.

@@ -1,18 +1,17 @@
 // The look of the panorama in one place: layer colours, relief, line widths, labels.
 // Colours are [r,g,b], widths and distances CSS pixels. The layer colours also feed the legend (applyTheme),
 // so picture and legend cannot differ. Buttons, cards and spacing are CSS variables at the top of style.css.
-export const mix=(a,b,t)=>a.map((v,i)=>v*(1-t)+b[i]*t);
 
 export const LAYERS={
   slopes:[[242,212,61],[242,140,40],[224,52,43],[142,59,181]], // 30-35, 35-40, 40-45, over 45°
-  slabs:[[77,170,87],[242,140,40],[224,52,43]],                // up to 2.5x, 6.7x, above
+  risk:[[77,170,87],[242,140,40],[224,52,43]],                 // GRM and SLABS: low, elevated, high
+  below:[186,224,170],                                         // SLABS: below the average risk
+  snowcard:[[77,170,87],[250,218,60],[242,140,40],[224,52,43]], // green, yellow, orange, red, smooth in between
+  stop:[104,14,34],                                            // level 5: not calculated
 };
-// Munter: risk 0..3 (0-1 günstig, 1-2 grenzwertig, 2-3 ungünstig) as a continuous ramp
-export const RAMP=[[0,[34,130,70]],[.9,[150,196,70]],[1.25,[245,190,45]],[1.75,[240,120,35]],[2.2,[220,45,40]],[3,[125,18,38]]];
-export function rampRGB(x){
-  x=Math.max(0,Math.min(3,x));
-  for(let i=1;i<RAMP.length;i++) if(x<=RAMP[i][0]){ const [a,ca]=RAMP[i-1], [b,cb]=RAMP[i]; return mix(ca,cb,(x-a)/(b-a)); }
-  return RAMP[RAMP.length-1][1];
+export function cardRGB(value){ // 0 green .. 3 red
+  const i=Math.min(2,Math.max(0,Math.floor(value))), t=value-i, [a,b]=LAYERS.snowcard.slice(i,i+2);
+  return a.map((v,k)=>v+(b[k]-v)*t);
 }
 
 // grey levels of the relief; 'far' is what distant terrain fades to, by at most 'haze'. A slope gets the full light
@@ -42,6 +41,8 @@ export const SKYLINE_AT=.52;           // after a new calculation the highest sk
 const css=c=>`rgb(${c.map(Math.round).join(' ')})`;
 export function applyTheme(root){
   LAYERS.slopes.forEach((c,i)=>root.style.setProperty('--c'+[30,35,40,45][i],css(c)));
-  LAYERS.slabs.forEach((c,i)=>root.style.setProperty('--s'+(i+1),css(c)));
-  root.style.setProperty('--ramp',`linear-gradient(to right,${RAMP.map(([x,c])=>`${css(c)} ${(x/3*100).toFixed(1)}%`).join(',')})`);
+  LAYERS.risk.forEach((c,i)=>root.style.setProperty('--r'+(i+1),css(c)));
+  root.style.setProperty('--r0',css(LAYERS.below));
+  root.style.setProperty('--stop',css(LAYERS.stop));
+  root.style.setProperty('--card-scale',`linear-gradient(to right,${LAYERS.snowcard.map(css).join(',')})`);
 }

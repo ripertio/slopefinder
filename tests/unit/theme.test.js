@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { colour, RATING_NAME } from '../../js/panorama.js';
-import { LAYERS, rampRGB } from '../../js/theme.js';
+import { colour } from '../../js/panorama.js';
+import { LAYERS, cardRGB } from '../../js/theme.js';
 
 const LIT = 315, SHADED = 135; // aspects towards and away from the light
 const paint = (t, d, rt, rateOn) => colour(t, 2000, d, rt, rateOn, { mode: 'slope' }, null);
@@ -8,8 +8,10 @@ const paint = (t, d, rt, rateOn) => colour(t, 2000, d, rt, rateOn, { mode: 'slop
 // [name, legend colour, painted colour for an aspect and distance]
 const cases = [
   ...[32, 38, 43, 50].map((slope, i) => [`slope ${slope}°`, LAYERS.slopes[i], (aspect, d) => paint({ slope, aspect }, d, null, false)[0]]),
-  ...[1, 2, 3].map(cls => [`SLABS step ${cls}`, LAYERS.slabs[cls - 1], (aspect, d) => paint({ slope: 38, aspect }, d, { slabs: true, cls, risk: cls }, true)[2]]),
-  ...[.2, 1.1, 2.7].map(risk => [`Munter ${risk}`, rampRGB(risk), (aspect, d) => paint({ slope: 38, aspect }, d, { cls: 2, risk }, true)[2]]),
+  ...['grm', 'slabs'].flatMap(method => [1, 2, 3].map(cls => [`${method} step ${cls}`, LAYERS.risk[cls - 1], (aspect, d) => paint({ slope: 38, aspect }, d, { method, cls }, true)[2]])),
+  ['SLABS below average', LAYERS.below, (aspect, d) => paint({ slope: 38, aspect }, d, { method: 'slabs', cls: 1, below: true }, true)[2]],
+  ['level 5', LAYERS.stop, (aspect, d) => paint({ slope: 38, aspect }, d, { stop: true, level: 5 }, true)[2]],
+  ...[0, .5, 1, 1.7, 2, 3].map(value => [`SnowCard ${value}`, cardRGB(value), (aspect, d) => paint({ slope: 38, aspect }, d, { method: 'snowcard', cls: 1 + Math.floor(value), value }, true)[2]]),
 ];
 describe.each(cases)('layer colour: %s', (_, legend, painted) => {
   test('is the legend colour on the lit side, at any distance', () => {
@@ -35,6 +37,7 @@ test('without a layer the terrain is neutral grey with a clear difference betwee
   expect(grey(38, LIT, 1000) - grey(38, SHADED, 1000)).toBeGreaterThan(50);
 });
 
-test('the Munter classes keep their names', () => {
-  expect(RATING_NAME).toEqual(['unter 30°', 'günstig', 'grenzwertig', 'ungünstig']);
+test('SnowCard colours run smoothly from green over yellow and orange to red', () => {
+  expect([0, 1, 2, 3].map(cardRGB)).toEqual(LAYERS.snowcard);
+  expect(cardRGB(1.5)).toEqual(LAYERS.snowcard[1].map((v, i) => (v + LAYERS.snowcard[2][i]) / 2));
 });

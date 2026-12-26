@@ -1,30 +1,36 @@
 // The panorama: ray casting, colours, contour lines, peak names, and turning the view on the canvas.
 // Picture, view direction and tapped spot stay in this module.
 import {$,DE,fmt,el,load,save,hasSymbol,tpl} from './util.js';
-import {NAMES,aspectName,munter,slabs} from './risk.js';
-import {MAXD,zoomFor,sourceNote,move,terrain,elevBest,maxSlopeAt,msa40At} from './terrain.js';
+import {NAMES,aspectName,grm,snowcard,slabs} from './risk.js';
+import {MAXD,zoomFor,sourceNote,move,terrain,elevBest,steepestAt,slopeAreaAt} from './terrain.js';
 import {usableBulletin,problemHits} from './bulletin.js';
-import {mix,LAYERS,rampRGB,RELIEF,RIDGES,RIDGE_MIN_JUMP,CONTOURS,NO_DATA,LABELS,SKYLINE_AT} from './theme.js';
+import {LAYERS,cardRGB,RELIEF,RIDGES,RIDGE_MIN_JUMP,CONTOURS,NO_DATA,LABELS,SKYLINE_AT} from './theme.js';
 
 // panorama image covers TOP..BOTTOM degrees; the screen shows a VIEW-degree window of it that can be moved up and down
 const PPD=8, TOP=60, BOTTOM=-60, VIEW=70, W=360*PPD, H=(TOP-BOTTOM)*PPD, R=6371000;
 let cv, g; // canvas and its context, set by initPanorama
-let pano, relief, rated, ratedFor=null, contourLines, contourPts=new Map(), hits, peaks=[],
+let pano, relief, rated, ratedFor=null, unknown=false, contourLines, contourPts=new Map(), hits, peaks=[],
   gaps,  // per column [{top,bottom}]: directions where elevation data is missing
   ridges, view={az:225,el:-5}; // default: south-west, centre 5° below the horizon
-let layer=null, contoursOn=true; // colour layer 'slopes' | 'expert' | 'beginner' | 'slabs' | null
-const ratingVariant=()=>layer==='slopes'?null:layer;
+let layer=null, contoursOn=true; // colour layer 'slopes' | 'grm' | 'snowcard' | 'slabs' | null
+const riskLayer=()=>layer in RATE?layer:null;
 const clampEl=el=>Math.max(BOTTOM+VIEW/2,Math.min(TOP-VIEW/2,el));
 
-// ---- names of the risk layers (colours: theme.js) ----
-export const RATING_NAME=['unter 30°','günstig','grenzwertig','ungünstig'];
-export function ratingText(rt){
-  if(rt.slabs) return `SLABS: ${fmt(rt.rr,rt.rr<1?2:1)}× Durchschnittsrisiko, Stufe ${rt.dl}, Hangneigung (85 % im Umkreis von 40 m) ${Math.round(rt.msa)}°, ${rt.dce>=960?'tief in':rt.dce>=0?`${Math.round(rt.dce)} m in`:`${Math.round(-rt.dce)} m außerhalb`} der kritischen Höhe, Exposition ${rt.aof?'kritisch':'nicht kritisch'}`;
-  return `${rt.cls?RATING_NAME[rt.cls]:`unter ${rt.cut}°`}${rt.cls?` (${fmt(rt.risk,1)} von 3)`:''}: Stufe ${fmt(rt.L,1)}${rt.m<.5?' (außerhalb Kernzone)':''}, steilste Stelle im Umkreis von ${rt.r} m ${Math.round(rt.msa)}°, Grenze ${fmt(rt.limit,1)}° (${rt.beginner?'Einsteiger':'Erfahrene'})`;
-}
-// Munter and SLABS (js/risk.js) at a point of the terrain
-export const munterAt=(b,la,lo,z,h,aspect,beginner)=>munter({bulletin:b,h,aspect,beginner,maxSlope:r=>maxSlopeAt(la,lo,z,r)});
-export const slabsAt=(b,la,lo,z,h,aspect)=>slabs({bulletin:b,h,aspect,msa40:()=>msa40At(la,lo,z)});
+// ---- risk layers: texts and colours (theme.js) ----
+const steepestText=rt=>`steilste Stelle im Umkreis von ${rt.r} m ${Math.round(rt.deg)}°`;
+const RISK_TEXT={
+  grm:rt=>`GRM: ${['','tiefes','erhöhtes','hohes'][rt.cls]} Risiko, Stufe ${rt.level}${rt.level<rt.given?` statt ${rt.given}`:''}, ${rt.critical?'':'keine '}kritische Lage, ${steepestText(rt)} (erhöht ab ${rt.limit}°, hoch ab ${rt.limit+5}°)`,
+  snowcard:rt=>`SnowCard: ${rt.cls?['Grün','Gelb','Orange','Rot'][rt.cls-1]:'unter 27° nicht bewertet'}, Stufe ${rt.level}, ${rt.critical?'ungünstig':'günstig'}, ${steepestText(rt)}${rt.deg>42?' (über 42° endet die Grafik)':''}`,
+  slabs:rt=>`SLABS: ${fmt(rt.rr,rt.rr<1?2:1)}× Durchschnittsrisiko, Stufe ${rt.dl}, Hangneigung (85 % im Umkreis von 40 m) ${Math.round(rt.msa)}°, ${rt.dce>=960?'tief in':rt.dce>=0?`${Math.round(rt.dce)} m in`:`${Math.round(-rt.dce)} m außerhalb`} der kritischen Höhe, kritische Expositionen ${Math.round(rt.aof*100)} %`,
+};
+export const ratingText=rt=>rt.stop?'Stufe 5: Verzicht':rt.unknown?'Risiko unbekannt: Höhendaten fehlen in der Umgebung':RISK_TEXT[rt.method](rt);
+// null: no colour (SnowCard under 27°)
+const riskRGB=rt=>rt.stop?LAYERS.stop:!rt.cls?null:rt.method==='snowcard'?cardRGB(rt.value):rt.below?LAYERS.below:LAYERS.risk[rt.cls-1];
+// the risk methods (js/risk.js) at a point of the terrain
+export const grmAt=(b,la,lo,z,h,aspect)=>grm({bulletin:b,h,aspect,steepest:r=>steepestAt(la,lo,z,r)});
+export const snowcardAt=(b,la,lo,z,h,aspect)=>snowcard({bulletin:b,h,aspect,steepest:r=>steepestAt(la,lo,z,r)});
+export const slabsAt=(b,la,lo,z,h,aspect)=>slabs({bulletin:b,h,aspect,area:()=>slopeAreaAt(la,lo,z)});
+const RATE={grm:grmAt,snowcard:snowcardAt,slabs:slabsAt};
 
 // ---- panorama ----
 // filter: which slopes 'Hangneigung' colours {mode,minEl,aspects}; bulletin: the valid one, or null
@@ -41,10 +47,9 @@ export function colour(t,h,d,rt,rateOn,filter,bulletin){
   // layer colours: the legend colour on lit slopes, darker on shaded ones, so the relief stays visible; no haze
   const shaded=c=>{ const f=RELIEF.colourShade+(1-RELIEF.colourShade)*light; return c.map(v=>v*f); };
   const steep=t.slope>=30&&shaded(LAYERS.slopes[t.slope<35?0:t.slope<40?1:t.slope<45?2:3]);
-  // günstig / grenzwertig / ungünstig layer; grey where the slope area stays under 30°.
-  // Without a valid bulletin (rt null) it shows all steep slopes.
+  // Risk layer. Without a valid bulletin (rt null) or with missing elevation data nearby it shows all steep slopes.
   let rc=null;
-  if(rateOn) rc=rt?(rt.cls?shaded(rt.slabs?LAYERS.slabs[rt.cls-1]:rampRGB(rt.risk)):plain):steep||plain;
+  if(rateOn){ const c=rt&&!rt.unknown?riskRGB(rt):null; rc=c?shaded(c):rt&&!rt.unknown?plain:steep||plain; }
   return [hot&&steep?steep:plain,plain,rc];
 }
 
@@ -125,28 +130,33 @@ function findRidges(){
   });
 }
 // does the picture contain directions without elevation data?
-export const hasGaps=()=>!!gaps&&gaps.some(list=>list.length);
+// (with a risk layer also: places where data for the rating is missing)
+export const hasGaps=()=>!!gaps&&gaps.some(list=>list.length)||!!riskLayer()&&unknown;
 // colours the stored samples (hits) into the images; a layer or filter change only repaints (~0.5 s),
 // the ray casting above (~2.5 s) runs only for a new position or new tiles
 function paint(filter){
-  const variant=ratingVariant(), bulletin=usableBulletin(), rb=variant&&bulletin, beginner=variant==='beginner'; // rating only when its layer is on
-  const img=new ImageData(W,H), bare=new ImageData(W,H), rateImg=variant?new ImageData(W,H):null; // bare: without slope colours
+  const method=riskLayer(), rateOn=!!method, bulletin=usableBulletin(); // rating only when its layer is on
+  const img=new ImageData(W,H), bare=new ImageData(W,H), rateImg=rateOn?new ImageData(W,H):null; // bare: without slope colours
   const put=(a,o,c)=>{ a[o]=c[0]; a[o+1]=c[1]; a[o+2]=c[2]; a[o+3]=255; };
+  unknown=false;
+  const striped=(col,y)=>(col+y)%NO_DATA.period<NO_DATA.width;
   for(let col=0;col<W;col++) for(const s of hits[col]){
-    // günstig/ungünstig needs a valid bulletin; without one the layer shows all steep slopes
-    s.rt=!rb?null:variant==='slabs'?slabsAt(rb.b,s.la,s.lo,s.z,s.h,s.aspect):munterAt(rb.b,s.la,s.lo,s.z,s.h,s.aspect,beginner);
-    const [c,p,q]=colour(s,s.h,s.d,s.rt,!!variant,filter,bulletin);
-    for(let y=s.top;y<s.bottom;y++){ const o=(y*W+col)*4; put(img.data,o,c); put(bare.data,o,p); if(q) put(rateImg.data,o,q); }
+    // a risk layer needs a valid bulletin; without one it shows all steep slopes
+    s.rt=rateOn&&bulletin?RATE[method](bulletin.b,s.la,s.lo,s.z,s.h,s.aspect):null;
+    const [c,p,q]=colour(s,s.h,s.d,s.rt,rateOn,filter,bulletin);
+    const hatch=s.rt?.unknown&&!(s.slope>=30); // not steep itself, surroundings unknown: marked like missing data
+    if(s.rt?.unknown) unknown=true;
+    for(let y=s.top;y<s.bottom;y++){ const o=(y*W+col)*4; put(img.data,o,c); put(bare.data,o,p); if(q) put(rateImg.data,o,hatch&&striped(col,y)?NO_DATA.stripe:q); }
   }
   for(let col=0;col<W;col++) for(const s of gaps[col]) for(let y=s.top;y<s.bottom;y++){
-    const o=(y*W+col)*4, c=(col+y)%NO_DATA.period<NO_DATA.width?NO_DATA.stripe:NO_DATA.ground;
+    const o=(y*W+col)*4, c=striped(col,y)?NO_DATA.stripe:NO_DATA.ground;
     put(img.data,o,c); put(bare.data,o,c); if(rateImg) put(rateImg.data,o,c);
   }
   pano=new OffscreenCanvas(W,H);
   pano.getContext('2d').putImageData(img,0,0);
   relief=new OffscreenCanvas(W,H);
   relief.getContext('2d').putImageData(bare,0,0);
-  rated=null; ratedFor=variant;
+  rated=null; ratedFor=method;
   if(rateImg){ rated=new OffscreenCanvas(W,H); rated.getContext('2d').putImageData(rateImg,0,0); }
 }
 
@@ -232,7 +242,7 @@ export function draw(){
   const s=scale(), span=w/s, left=view.az*PPD-span/2;
   // +1 px overlap hides the hairline where the 360° image wraps
   for(let x=((-left%W)+W)%W-W; x<span; x+=W){
-    g.drawImage(ratingVariant()&&rated?rated:layer==='slopes'?pano:relief,0,offY(),W,VIEW*PPD,x*s,0,W*s+1,h);
+    g.drawImage(riskLayer()&&rated?rated:layer==='slopes'?pano:relief,0,offY(),W,VIEW*PPD,x*s,0,W*s+1,h);
   }
   if(contoursOn) drawLines(contourLines,CONTOURS.lines,s,left,span);
   drawLines(ridges,RIDGES,s,left,span);
@@ -334,8 +344,7 @@ export function show(lat,lon,filter){ renderPanorama(lat,lon,filter); fitView();
 export function repaint(filter){ if(hits){ paint(filter); draw(); } }
 export function setLayer(name,filter){
   layer=name;
-  const v=ratingVariant();
-  if(v&&(!rated||ratedFor!==v)&&hits) paint(filter); // the rating image is only computed while its layer is on
+  if(riskLayer()&&ratedFor!==layer&&hits) paint(filter); // the rating image is only computed while its layer is on
   draw();
 }
 export function setContours(on){ contoursOn=on; draw(); }
@@ -374,7 +383,7 @@ export function initPanorama({moveTo}){
     const gap=!h&&gaps[col].some(q=>row>=q.top&&row<q.bottom);
     $('info').hidden=false;
     $('info').textContent=h?`${fmt(Math.round(h.h))} m · ${Math.round(h.slope)}° · Exposition ${DE[aspectName(h.aspect)]} · ${fmt(h.d/1000,1)} km entfernt · ${sourceNote(h.la,h.lo,h.z)}`
-      +(h.rt&&ratingVariant()?` · ${ratingText(h.rt)}`:''):gap?'Keine Höhendaten: nicht geprüftes Gelände':'Himmel';
+      +(h.rt&&riskLayer()?` · ${ratingText(h.rt)}`:''):gap?'Keine Höhendaten: nicht geprüftes Gelände':'Himmel';
     infoAt=h?[h.la,h.lo]:null;
     $('info').classList.toggle('go',!!h);
     if(h) el('span','Hierhin stellen ›',$('info'),'gohint');
