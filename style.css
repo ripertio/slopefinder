@@ -188,6 +188,9 @@ html.page,.page body{height:auto;overflow:visible}
 .page a{color:#1F5FA8}
 .page .warn{padding:14px 16px;font-size:16px}
 .page .warn p:last-child{margin:0}
+.page .pic{overflow:hidden;margin-bottom:18px}
+.page .pic img{display:block;width:760px;height:auto;max-width:none;margin-left:50%;transform:translateX(-50%)}
+@media(max-width:600px){.page .pic img{margin-left:-126px;transform:none}} /* the left mountain with its labels */
 .page nav{display:flex;flex-wrap:wrap;gap:0 18px;margin-top:16px}
 .page nav a,.page .back{display:inline-block;padding:10px 0}
 .page ul{margin:0 0 12px;padding-left:20px}

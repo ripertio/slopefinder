@@ -24,10 +24,9 @@ a{color:var(--link)}
 .lead{font-size:clamp(17px,2.2vw,20px);margin-top:12px}
 .q,.small{font-size:14px;color:var(--ink2)}
 .q{margin-bottom:4px}
-svg{display:block;width:100%;height:auto}
 .pic{margin-top:8px;overflow:hidden}
-.pic svg{width:100%;min-width:760px;margin-left:50%;transform:translateX(-50%)}
-@media(max-width:600px){.pic svg{margin-left:-108px;transform:none}}
+.pic img{display:block;width:100%;height:auto;max-width:none;min-width:760px;margin-left:50%;transform:translateX(-50%)}
+@media(max-width:600px){.pic img{margin-left:-108px;transform:none}}
 nav{position:sticky;top:0;background:var(--bg);border-block:1px solid var(--line);z-index:1}
 .scroll{overflow-x:auto;display:flex;gap:20px}
 .scroll a{flex:none;padding:12px 0;text-decoration:none;color:var(--ink);font-size:15px}
@@ -54,19 +53,7 @@ td{padding:11px 16px 11px 0;border-bottom:1px solid var(--line);vertical-align:t
   <p class="small"><span>Inception Deck, Stand 26. Dezember 2026: zehn Fragen, die vor dem Weiterbauen geklärt sein sollen, mit offenen Punkten.</span></p>
 </header>
 <div class="pic">
-<svg viewBox="0 0 1200 330" role="img" aria-label="Gezeichnetes Bergpanorama mit eingefärbten Steilhängen: 30 bis 35 Grad gelb, 35 bis 40 orange, 40 bis 45 rot, über 45 violett">
-  <path fill="var(--far)" d="M0 190 70 165 130 178 215 128 270 150 340 118 420 160 500 132 580 158 660 112 720 140 800 105 870 146 960 116 1040 152 1120 122 1200 150V330H0Z"/>
-  <path fill="var(--mid)" d="M0 232 90 205 170 222 250 178 330 214 420 190 520 226 620 184 700 208 790 172 880 214 980 180 1080 212 1200 186V330H0Z"/>
-  <path fill="var(--near)" d="M0 290 120 262 205 236 285 172 330 142 362 96 392 74 428 112 470 150 540 206 610 236 690 214 748 168 792 138 822 116 860 150 918 200 1000 238 1100 256 1200 246V330H0Z"/>
-  <path fill="var(--shade)" d="M392 74 428 112 470 150 540 206 610 236 640 330H470L440 250 415 190 402 130ZM822 116 860 150 918 200 1000 238 1040 330H900L868 250 842 180Z"/>
-  <path fill="#8E3BB5" d="M392 74 402 130 396 160 372 140 362 96Z"/>
-  <path fill="#E0342B" d="M362 96 372 140 396 160 398 196 352 186 330 142ZM822 116 832 158 812 172 792 138Z"/>
-  <path fill="#F28C28" d="M330 142 352 186 398 196 404 232 340 236 285 172ZM792 138 812 172 832 158 842 206 790 210 748 168Z"/>
-  <path fill="#F2D43D" d="M285 172 340 236 404 232 416 274 300 272 205 236ZM748 168 790 210 842 206 856 252 760 250 690 214Z"/>
-  <path fill="none" stroke="var(--ridge)" stroke-width="2.4" stroke-linejoin="round" d="M0 290 120 262 205 236 285 172 330 142 362 96 392 74 428 112 470 150 540 206 610 236 690 214 748 168 792 138 822 116 860 150 918 200 1000 238 1100 256 1200 246"/>
-  <g font-size="15" fill="var(--ink)" stroke="none"><path fill="none" stroke="var(--ink)" d="M382 112 452 66M350 160 268 112M774 192 736 92M800 236 700 292"/>
-  <text x="457" y="66">über 45°</text><text x="212" y="108">40–45°</text><text x="692" y="86">35–40°</text><text x="642" y="308">30–35°</text></g>
-</svg>
+<img src="icons/panorama.svg" width="1200" height="330" alt="Gezeichnetes Bergpanorama mit eingefärbten Steilhängen: 30 bis 35 Grad gelb, 35 bis 40 orange, 40 bis 45 rot, über 45 violett">
 </div>
 <nav aria-label="Abschnitte"><div class="scroll"><a href="#warum">Warum</a><a href="#pitch">Pitch</a><a href="#nutzen">Nutzen</a><a href="#nicht">NICHT-Liste</a><a href="#nachbarn">Nachbarn</a><a href="#loesung">Lösung</a><a href="#risiken">Risiken</a><a href="#groesse">Größe</a><a href="#regler">Abwägungen</a><a href="#aufwand">Aufwand</a><a href="#offen">Offen</a></div></nav>
 
@@ -93,13 +80,13 @@ td{padding:11px 16px 11px 0;border-bottom:1px solid var(--line);vertical-align:t
 <div class="g"><div><h3>Dabei</h3><ul><li>Hangneigung im Panorama</li><li>Lageberichte für Bayern, Tirol, Vorarlberg</li><li>Risiko-Ebenen als Experiment</li><li>Karte, Offline-Felder, ein GPX-Track</li></ul></div>
 <div><h3>Geplant</h3><ul><li>Schweizer Lagebericht</li><li>Methoden validieren</li><li>Mehrere GPX-Tracks</li><li>Mehr Gebiet mit feinem Gelände</li></ul></div>
 <div><h3>Nicht dabei</h3><ul><li>Tourenempfehlung oder Routenbewertung</li><li>Navigation</li><li>Nutzerkonten</li><li>Eigener Lagebericht</li></ul></div>
-<div class="warn"><h3>Ungeklärt</h3><ul><li>Rechte an einigen Daten</li><li>Auslaufzonen</li><li>Wie Spenden laufen sollen</li></ul></div></div></section>
+<div class="warn"><h3>Ungeklärt</h3><ul><li>Nutzungsrechte einzelner Daten</li><li>Auslaufzonen</li><li>Wie Spenden laufen sollen</li></ul></div></div></section>
 
-<section id="nachbarn"><p class="q">5. Nachbarn</p><h2>Vier Stellen müssen wir noch fragen</h2>
+<section id="nachbarn"><p class="q">5. Nachbarn</p><h2>Slopefinder baut auf der Arbeit anderer auf</h2>
 <table class="stack"><thead><tr><th>Wer</th><th>Wofür</th><th>Stand</th></tr></thead><tbody>
-<tr><td>Lawinenwarndienste Bayern und Vorarlberg</td><td>Lageberichte</td><td><b>Anfragen:</b> keine Lizenz zur Weiternutzung gefunden</td></tr>
-<tr><td>EAWS</td><td>Regionen, Problemsymbole</td><td><b>Anfragen:</b> Symbole ohne gefundene Lizenz, zwei davon angepasst. Regionen sind CC0</td></tr>
-<tr><td>Günter Schmudlach (Skitourenguru)</td><td>SLABS-Hangbereich</td><td><b>Anfragen:</b> Zahlen stammen aus geschütztem Quellcode, der Code selbst ist nicht übernommen</td></tr>
+<tr><td>Lawinenwarndienste Bayern und Vorarlberg</td><td>Lageberichte</td><td>Nutzungsrechte noch zu klären</td></tr>
+<tr><td>EAWS</td><td>Regionen, Problemsymbole</td><td>Regionen CC0, Nutzungsrechte der Symbole noch zu klären</td></tr>
+<tr><td>Skitourenguru</td><td>Fachliche Grundlagen, SLABS-Hangbereich</td><td>Eigene Umsetzung, Rücksprache noch offen</td></tr>
 <tr><td>Lawinenwarndienst Tirol</td><td>Lagebericht</td><td>CC BY 4.0</td></tr>
 <tr><td>Sonny, Mapzen auf AWS</td><td>Höhendaten</td><td>Sonny CC BY 4.0, Mapzen je nach Ursprungsquelle</td></tr>
 <tr><td>OpenStreetMap, OpenTopoMap</td><td>Gipfelnamen, Karte</td><td>ODbL, CC BY-SA</td></tr>
@@ -114,13 +101,13 @@ td{padding:11px 16px 11px 0;border-bottom:1px solid var(--line);vertical-align:t
 <section id="risiken"><p class="q">7. Was uns nachts wach hält</p><h2>Die größte Sorge ist falsche Sicherheit</h2>
 <table class="stack"><thead><tr><th>Sorge</th><th>Schon getan</th><th>Noch offen</th></tr></thead><tbody>
 <tr><td>Falsche Sicherheit: Grün wird als sicher gelesen</td><td data-l="Schon getan">Warnhinweis beim ersten Start, fehlende Daten nie grün, ohne gültigen Lagebericht alle Steilhänge eingefärbt</td><td data-l="Noch offen">Methoden validieren; Auslaufzonen fehlen</td></tr>
-<tr><td>Haftung nach einem Unfall</td><td data-l="Schon getan">Hinweis auf eigene Verantwortung, Grenzen benannt</td><td data-l="Noch offen">Rechtlich prüfen lassen</td></tr>
+<tr><td>Verantwortung: Die App kann Entscheidungen im Gelände beeinflussen</td><td data-l="Schon getan">Hinweis auf eigene Verantwortung, Grenzen benannt</td><td data-l="Noch offen">Rechtlich prüfen lassen</td></tr>
 <tr><td>Wartung allein: Alles hängt an einer Person</td><td data-l="Schon getan">Automatische Tests, einfache Technik, Projektnotizen</td><td data-l="Noch offen">Zweite Person mit Zugang; was bei längerer Pause passiert</td></tr></tbody></table>
 <p class="small"><span>Dass die Sorge berechtigt ist, zeigt ein Fehler vom 26. Dezember 2026: SLABS färbte am B’schießer zu viel grün, weil die Höhe doppelt zählte. Aufgefallen ist er erst im Vergleich mit Skitourenguru, inzwischen ist er behoben.</span></p></section>
 
-<section id="groesse"><p class="q">8. Wie groß ist es?</p><h2>Erst die Rechte klären, dann validieren</h2>
+<section id="groesse"><p class="q">8. Wie groß ist es?</p><h2>Erst die Grundlagen klären, dann validieren</h2>
 <table class="stack"><thead><tr><th>Vorgeschlagene Reihenfolge</th><th>Größe</th><th>Warum hier</th></tr></thead><tbody>
-<tr><td>1. Rechte, Impressum, Datenschutz</td><td data-l="Größe">klein</td><td>Voraussetzung für ein öffentliches Angebot</td></tr>
+<tr><td>1. Nutzungsrechte, Impressum, Datenschutz</td><td data-l="Größe">klein</td><td>Gehört zu jedem öffentlichen Angebot</td></tr>
 <tr><td>2. Methoden validieren</td><td data-l="Größe">groß</td><td>Senkt das Risiko falscher Sicherheit am stärksten</td></tr>
 <tr><td>3. Schweizer Lagebericht</td><td data-l="Größe">mittel</td><td>Für die Ostschweiz und Liechtenstein ist feines Gelände schon da</td></tr>
 <tr><td>4. Mehrere GPX-Tracks</td><td data-l="Größe">klein</td><td>Bequemer, aber nicht sicherheitsrelevant</td></tr>
@@ -141,6 +128,6 @@ td{padding:11px 16px 11px 0;border-bottom:1px solid var(--line);vertical-align:t
 <div><h3>Wenn genug Spenden kommen</h3><p>Umzug vom eigenen Server zu einem Anbieter.</p></div></div></section>
 
 <section id="offen" style="border:0"><h2>Das muss noch entschieden oder erledigt werden</h2>
-<ul><li>Lawinenwarndienste Bayern und Vorarlberg, EAWS und Günter Schmudlach anfragen</li><li>Festlegen, woran „validiert“ gemessen wird und wer mitprüft</li><li>Impressum, Datenschutz und Haftungshinweis fachkundig prüfen lassen</li><li>Vor der ersten Spende: steuerliche Seite und Folgen fürs Impressum klären</li></ul></section>
+<ul><li>Nutzungsrechte mit den Datenquellen klären</li><li>Festlegen, woran „validiert“ gemessen wird und wer mitprüft</li><li>Rechtliche Hinweise fachkundig prüfen lassen</li><li>Vor der ersten Spende: steuerliche Seite und Folgen fürs Impressum klären</li></ul></section>
 </body>
 </html>
