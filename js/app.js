@@ -221,7 +221,11 @@ $('bullOnStart').onchange=()=>save('bullOnStart',$('bullOnStart').checked);
 $('contours').checked=load('contours')!==false; panorama.setContours($('contours').checked);
 $('contours').onchange=()=>{ save('contours',$('contours').checked); panorama.setContours($('contours').checked); };
 watchBulletin({busy:()=>busy,changed:recolour}); // expired or renewed while the app is open
+// GPX track, stays on the device (localStorage 'track')
+let track=load('track'); if(!track?.lines) track=null;
+panorama.setTrack(track?.lines||[]);
 initMap({moveTo,fields:offlineFields,
+  track:{get:()=>track,set(t){ track=t; save('track',t); panorama.setTrack(t?.lines||[]); }},
   viewpoint:()=>({lat:+$('lat').value,lon:+$('lon').value,...panorama.viewDirection()}),
   onOpen(){ showLayers(false); panorama.hideInfo(); }});
 initOffline();

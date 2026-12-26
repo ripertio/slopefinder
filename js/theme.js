@@ -36,6 +36,8 @@ export const LABELS={
   ink:'#161616',pill:'rgba(255,255,255,.78)',line:'#3C3C3C',lineWidth:.8,
   base:.4,minBase:190,clear:18,        // common start height: share of the screen, lowest value, distance to the highest summit
 };
+// GPX track, in the panorama and on the map: a blue that no layer uses, with a light edge
+export const TRACK={colour:'#1464F0',width:3,edge:'rgba(255,255,255,.9)',edgeWidth:6};
 export const SKYLINE_AT=.52;           // after a new calculation the highest skyline sits here (share of the screen)
 
 const css=c=>`rgb(${c.map(Math.round).join(' ')})`;

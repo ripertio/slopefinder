@@ -3,8 +3,9 @@
 import {$,DE,fmt,el,load,save,hasSymbol,tpl} from './util.js';
 import {NAMES,aspectName,grm,snowcard,slabs} from './risk.js';
 import {MAXD,zoomFor,sourceNote,move,terrain,elevBest,steepestAt,slopeAreaAt} from './terrain.js';
+import {dense} from './gpx.js';
 import {usableBulletin,problemHits} from './bulletin.js';
-import {LAYERS,cardRGB,RELIEF,RIDGES,RIDGE_MIN_JUMP,CONTOURS,NO_DATA,LABELS,SKYLINE_AT} from './theme.js';
+import {LAYERS,cardRGB,RELIEF,RIDGES,RIDGE_MIN_JUMP,CONTOURS,NO_DATA,LABELS,SKYLINE_AT,TRACK} from './theme.js';
 
 // panorama image covers TOP..BOTTOM degrees; the screen shows a window of it (VIEW degrees high, divided by the zoom) that can be moved up and down
 const PPD=8, TOP=90, BOTTOM=-90, VIEW=70, W=360*PPD, H=(TOP-BOTTOM)*PPD, R=6371000;
@@ -96,6 +97,7 @@ function renderPanorama(lat,lon,filter){
     if(missing) gaps[col].push({top:Math.max(0,Math.min(horizon,lowest-10)),bottom:lowest});
   }
   contourLines=linkContours(); ridges=findRidges();
+  place={lat,lon,eye}; placeTrack();
   paint(filter);
 }
 // Contour points of neighbouring columns joined to lines, per column [y, y in the next column, style in CONTOURS.lines]
@@ -160,6 +162,41 @@ function paint(filter){
   relief.getContext('2d').putImageData(bare,0,0);
   rated=null; ratedFor=method;
   if(rateImg){ rated=new OffscreenCanvas(W,H); rated.getContext('2d').putImageData(rateImg,0,0); }
+}
+
+// ---- GPX track ----
+let track=[], trackLines=[], place=null; // lines of the file; their visible parts in the picture; viewpoint {lat,lon,eye}
+// Visible parts of the lines as [{x,y}] in image pixels, x runs on past the edge of the 360° picture. Elevations come from the
+// terrain, not from the file. Hidden: nearer terrain in the same direction reaches higher. height(lat,lon,distance) -> metres
+export function trackInView(lines,{lat,lon,eye},hits,height){
+  const out=[], KM=111320, k=KM*Math.cos(lat*Math.PI/180);
+  for(const line of lines){
+    let part=null, before=0;
+    for(const [la,lo] of dense(line,10)){
+      const dx=(lo-lon)*k, dy=(la-lat)*KM, d=Math.hypot(dx,dy), h=d<15||d>MAXD?NaN:height(la,lo,d);
+      const y=(TOP-Math.atan((h-d*d/(2*R)*.87-eye)/d)*180/Math.PI)*PPD, c=wrap(Math.atan2(dx,dy)*180/Math.PI)*PPD;
+      const near=d-Math.max(15,d*.01); // the slope the track runs on does not hide it
+      if(!(y===y)||hits[Math.round(c)%W].some(s=>s.d<near&&s.top<y-2)){ part=null; continue; }
+      if(!part) out.push(part=[]);
+      const x=part.length?before+((c-before)%W+W*1.5)%W-W/2:c; // the short way round
+      part.push({x,y}); before=x;
+    }
+  }
+  return out.filter(p=>p.length>1);
+}
+const placeTrack=()=>{ trackLines=hits&&place?trackInView(track,place,hits,(la,lo,d)=>elevBest(la,lo,zoomFor(d)).h):[]; };
+export function setTrack(lines){ track=lines; placeTrack(); draw(); }
+function drawTrack(s,left,span){
+  if(!trackLines.length) return;
+  const path=new Path2D(), oy=offY();
+  for(const part of trackLines){
+    const xs=part.map(p=>p.x), low=Math.min(...xs), high=Math.max(...xs);
+    for(let turn=Math.ceil((left-high)/W);low+turn*W<=left+span;turn++) // where the 360° picture repeats
+      part.forEach((p,i)=>path[i?'lineTo':'moveTo']((p.x+turn*W-left)*s,(p.y-oy)*s));
+  }
+  g.lineCap=g.lineJoin='round';
+  g.strokeStyle=TRACK.edge; g.lineWidth=TRACK.edgeWidth; g.stroke(path);
+  g.strokeStyle=TRACK.colour; g.lineWidth=TRACK.width; g.stroke(path);
 }
 
 // Peak names from OpenStreetMap. Inside the tile area they come with the tiles (tiles/peaks.json),
@@ -250,6 +287,7 @@ export function draw(){
   }
   if(contoursOn) drawLines(contourLines,CONTOURS.lines,s,left,span);
   drawLines(ridges,RIDGES,s,left,span);
+  drawTrack(s,left,span);
   if(contoursOn) labelContours(s,w,h,left,[]);
   drawPeaks(s,w,h,left);
 }

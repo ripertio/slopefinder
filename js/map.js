@@ -4,6 +4,8 @@
 // Which fields there are and what choosing one does comes from outside (fields, see offline.js).
 import {$,fmt} from './util.js';
 import {elevBest} from './terrain.js';
+import {parseGpx,trackLength} from './gpx.js';
+import {TRACK} from './theme.js';
 
 const MAP={z:13,lat:0,lon:0,pin:null,imgs:new Map(),ptrs:new Map(),moved:false,offline:false,MIN:5,MAX:17};
 const ll2px=(la,lo,z)=>{ const n=256*2**z, s=Math.sin(la*Math.PI/180); return [(lo+180)/360*n,(.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n]; };
@@ -37,7 +39,9 @@ function mapRender(){
 export function mapMarks(){
   const g=$('mapMarks'), {lat,lon,az,fov}=viewpoint(), [vx,vy]=mapToScreen(lat,lon);
   const R=46, p=a=>`${(vx+R*Math.sin(a*Math.PI/180)).toFixed(1)},${(vy-R*Math.cos(a*Math.PI/180)).toFixed(1)}`;
-  let html=`<path d="M${vx.toFixed(1)},${vy.toFixed(1)} L${p(az-fov/2)} A${R},${R} 0 ${fov>180?1:0} 1 ${p(az+fov/2)} Z" fill="#5B9BE0" fill-opacity=".35" stroke="#2F6FB5" stroke-width="1"/>
+  const d=(track.get()?.lines||[]).map(l=>'M'+l.map(q=>mapToScreen(...q).map(c=>c.toFixed(1)).join(',')).join('L')).join('');
+  let html=[[TRACK.edge,TRACK.edgeWidth],[TRACK.colour,TRACK.width]].map(([c,w])=>d&&`<path class="track" d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`).join('');
+  html+=`<path d="M${vx.toFixed(1)},${vy.toFixed(1)} L${p(az-fov/2)} A${R},${R} 0 ${fov>180?1:0} 1 ${p(az+fov/2)} Z" fill="#5B9BE0" fill-opacity=".35" stroke="#2F6FB5" stroke-width="1"/>
     <circle cx="${vx}" cy="${vy}" r="7" fill="#2F6FB5" stroke="#fff" stroke-width="2.5"/>`;
   if(MAP.pin){ const [px,py]=mapToScreen(...MAP.pin);
     html+=`<path d="M${px},${py} c-3,-9 -10,-13 -10,-21 a10,10 0 1 1 20,0 c0,8 -7,12 -10,21Z" fill="#E0342B" stroke="#fff" stroke-width="2"/><circle cx="${px}" cy="${py-21}" r="3.5" fill="#fff"/>`; }
@@ -69,18 +73,41 @@ function setMapMode(offline){
   fields.start(offline);
   mapRender();
 }
+// ---- GPX track: the button loads one, or removes the one that is shown ----
+function showTrackButton(){
+  const on=!!track.get();
+  $('mapTrack').setAttribute('aria-pressed',on); $('mapTrack').setAttribute('aria-label',on?'GPX-Track entfernen':'GPX-Track laden');
+}
+async function openTrack(file){
+  try{
+    const lines=parseGpx(await file.text()), name=file.name.replace(/\.gpx$/i,'');
+    track.set({name,lines}); showTrackButton(); showWhole(lines);
+    $('mapHint').textContent=`${name}: ${fmt(trackLength(lines)/1000,1)} km. Tippe auf die Karte, um einen Standpunkt zu wählen.`;
+  }catch(e){ $('mapHint').textContent=e.message+'.'; }
+}
+// moves the map so that all lines fit between the hint and the bottom, clear of the buttons
+function showWhole(lines){
+  const v=$('mapView'), p=lines.flat().map(q=>ll2px(...q,0)), side=i=>{ let lo=Infinity, hi=-Infinity; for(const q of p){ lo=Math.min(lo,q[i]); hi=Math.max(hi,q[i]); } return [lo,hi]; };
+  const [x0,x1]=side(0), [y0,y1]=side(1), fit=Math.min((v.clientWidth-160)/(x1-x0||1e-9),(v.clientHeight-200)/(y1-y0||1e-9));
+  MAP.z=Math.max(MAP.MIN,Math.min(15,Math.log2(fit))); [MAP.lat,MAP.lon]=px2ll((x0+x1)/2,(y0+y1)/2,0);
+  mapRender();
+}
 export const closeMap=()=>{ $('mapView').hidden=true; };
 
 // set by initMap:
 // viewpoint() -> {lat,lon,az,fov}; moveTo(lat,lon) moves it, false if not possible now; onOpen() before the map shows;
+// track: {get() -> {name,lines} or null, set(track or null)};
 // fields: {start(on) entering or leaving the field mode, grid() -> SVG, toggle(lat,lon)}
-let viewpoint, onOpen, fields;
+let viewpoint, onOpen, fields, track;
 export function initMap(o){
-  ({viewpoint,onOpen,fields}=o);
+  ({viewpoint,onOpen,fields,track}=o);
   const {moveTo}=o;
   $('mapBtn').onclick=()=>openMap(false);
   $('mapOff').onclick=()=>setMapMode(!MAP.offline);
   $('mapClose').onclick=closeMap;
+  $('mapTrack').onclick=()=>{ if(!track.get()) return $('trackFile').click(); track.set(null); showTrackButton(); setMapMode(MAP.offline); };
+  $('trackFile').onchange=e=>{ const [file]=e.target.files; e.target.value=''; if(file) openTrack(file); }; // emptied: the same file can be chosen again
+  showTrackButton();
   $('mapIn').onclick=()=>mapZoom(2);
   $('mapOut').onclick=()=>mapZoom(.5);
   $('mapGo').onclick=()=>{

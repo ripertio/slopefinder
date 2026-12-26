@@ -34,6 +34,8 @@
     <button id="mapIn" class="round" aria-label="Hineinzoomen">+</button>
     <button id="mapOut" class="round" aria-label="Herauszoomen">−</button>
     <button id="mapOff" class="round" aria-label="Offline-Felder wählen" aria-pressed="false"><img class="ico" src="icons/ui/download.svg" alt=""></button>
+    <button id="mapTrack" class="round" aria-label="GPX-Track laden" aria-pressed="false"><img class="ico" src="icons/ui/track.svg" alt=""></button>
+    <input id="trackFile" type="file" aria-label="GPX-Datei" hidden><!-- no accept: Android greys out .gpx files otherwise -->
   </div>
   <div id="mapCard" class="card mapcard" hidden><span id="mapWhere" class="where"></span><button id="mapGo">Hierhin stellen ›</button></div>
   <div id="offCard" class="card mapcard" hidden><span id="offWhat" class="where"></span><button id="offDel" class="ghost">Löschen</button><button id="offGo">Herunterladen</button></div>
@@ -111,7 +113,7 @@
   <ul class="keys">
     <li><img src="icons/ui/settings.svg" width="24" height="24" alt="">Einstellungen</li>
     <li id="followKey"><img src="icons/ui/follow.svg" width="24" height="24" alt="">Bild dreht sich mit dem Handy</li>
-    <li><img src="icons/ui/map.svg" width="24" height="24" alt="">Standpunkt wählen, Felder offline speichern</li>
+    <li><img src="icons/ui/map.svg" width="24" height="24" alt="">Standpunkt wählen, Felder offline speichern, GPX-Track laden</li>
     <li><img src="icons/ui/compass.svg" width="24" height="24" alt="">Blickrichtung; antippen: zu meinem Standort</li>
     <li><img src="icons/ui/layers.svg" width="24" height="24" alt="">Hangneigung, Risiko-Ebenen, Höhenlinien</li>
   </ul>
