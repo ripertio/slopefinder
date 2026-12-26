@@ -1,6 +1,7 @@
-import { afterAll, beforeAll, expect, test, vi } from 'vitest';
-import { elev, elevBest, loadTile, slopeAreaAt, steepestAt, terrain } from '../../js/terrain.js';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
+import { clearTiles, elev, elevBest, loadTile, slopeAreaAt, steepestAt, terrain } from '../../js/terrain.js';
 import { LAT, LON, SLOPE, Z, slopeTile, TILE } from '../support/slope-tile.js';
+import { terrariumPng } from '../support/terrain.js';
 
 beforeAll(async () => {
   vi.stubGlobal('fetch', async () => new Response(slopeTile));
@@ -38,4 +39,33 @@ test('at the edge of the fine tiles the coarser ones complete the search area', 
 test('missing elevation data gives an unknown slope, not a flat one', () => {
   expect(terrain(LAT + 1, LON, Z).slope).toBeNaN();
   expect(elevBest(LAT + 1, LON, Z).z).toBe(-1);
+});
+
+// heights are read through the tile used last: it must never be an outdated one
+describe('heights after a change of the loaded tiles', () => {
+  const at = () => elev(LAT, LON, Z), serve = height => vi.stubGlobal('fetch', async () => new Response(terrariumPng(() => height)));
+  test('a tile that was missing is used as soon as it is loaded', async () => {
+    clearTiles();
+    expect(at()).toBeNaN();
+    serve(1000); await loadTile(...TILE);
+    expect(at()).toBe(1000);
+  });
+  test('removed tiles are gone, tiles loaded again are the new ones', async () => {
+    expect(at()).toBe(1000);
+    clearTiles();
+    expect(at()).toBeNaN();
+    serve(1000); await loadTile(...TILE); expect(at()).toBe(1000);
+    clearTiles();
+    serve(2000); await loadTile(...TILE);
+    expect(at()).toBe(2000);
+  });
+  test('neighbouring tiles and other zooms do not get mixed up', async () => {
+    clearTiles();
+    const [z, x, y] = TILE, step = 360 / 2 ** Z;
+    for (const [tile, h] of [[[z, x, y], 1000], [[z, x + 1, y], 1100], [[z, x, y + 1], 1200], [[z - 1, x >> 1, y >> 1], 1300]]) { serve(h); await loadTile(...tile); }
+    const south = LAT - step * Math.cos(LAT * Math.PI / 180);
+    for (let i = 0; i < 2; i++) expect([elev(LAT, LON, z), elev(LAT, LON + step, z), elev(LAT, LON, z), elev(south, LON, z), elev(LAT, LON, z - 1), elev(LAT, LON, z)])
+      .toEqual([1000, 1100, 1000, 1200, 1300, 1000]);
+    expect(elev(LAT, LON + step / 2, z)).toBeCloseTo(1050, 5); // on the border: from both tiles
+  });
 });

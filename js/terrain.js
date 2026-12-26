@@ -79,15 +79,19 @@ export function loadTile(z,x,y){
       const p=g.getImageData(0,0,256,256).data;
       for(let i=0;i<65536;i++) h[i]=p[4*i]*256+p[4*i+1]+p[4*i+2]/256-32768;
     }
-    tiles.set(key+':d',h);
+    tiles.set(key+':d',h); lastTile=[];
     // slope grids reach into the neighbour tiles: calculate those around the new tile again
     for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) grids.delete(`${z}/${x+i}/${y+j}`);
   })().catch(e=>{ tiles.delete(key); throw e; })); // allow a retry, e.g. back online
   return tiles.get(key);
 }
+// The panorama asks for millions of heights, nearly always in the same tile as before: the last tile per zoom is remembered,
+// so the key is only built when the tile changes. d is undefined for a missing tile. Emptied when tiles are loaded or removed.
+let lastTile=[]; // zoom -> {x,y,d}
 function pixel(z,px,py){
-  const d=tiles.get(`${z}/${px>>8}/${py>>8}:d`);
-  return d?d[(py&255)*256+(px&255)]:NaN;
+  const x=px>>8, y=py>>8; let t=lastTile[z];
+  if(!t||t.x!==x||t.y!==y) t=lastTile[z]={x,y,d:tiles.get(`${z}/${x}/${y}:d`)};
+  return t.d?t.d[(py&255)*256+(px&255)]:NaN;
 }
 export function elev(lat,lon,z){
   const [tx,ty]=tileXY(lat,lon,z), x=tx*256-.5, y=ty*256-.5, i=Math.floor(x), j=Math.floor(y), fx=x-i, fy=y-j;
@@ -133,7 +137,7 @@ export async function loadArea(lat,lon,onProgress){
   let done=0;
   return loadAll([...need],()=>onProgress(++done,need.size)); // offline outside a saved area: render what is there, but say so
 }
-export const clearTiles=()=>{ tiles.clear(); grids.clear(); };
+export const clearTiles=()=>{ tiles.clear(); grids.clear(); lastTile=[]; };
 // own tiles, for the offline fields
 export const hasOwnTile=key=>key in local.tiles;
 export const hasOwnZoom=z=>local.zooms.includes(z);
