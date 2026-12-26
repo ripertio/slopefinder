@@ -55,5 +55,16 @@ test('--tiles copies only data and needs no test run', () => {
   program('gh', 'exit 1');
   const r = deploy('--tiles');
   expect(r.status).toBe(0);
-  expect(r.server).toMatch(/^rsync .*\n$/);
+  expect(r.server).toMatch(/^(rsync .*\n)+$/);
+});
+
+// the manifest carries the tile version: nobody may see the new version while the old tiles are still there
+test.each([['--tiles'], []])('the tile manifest is copied after all tiles, old tiles are removed last (%s)', (...args) => {
+  program('gh', 'echo "completed success"');
+  const copies = deploy(...args).server.split('\n').filter(line => line.startsWith('rsync'));
+  expect(copies).toHaveLength(2);
+  expect(copies[0]).toContain('--exclude=/manifest.json');
+  expect(copies[0]).not.toContain('--delete');
+  expect(copies[1]).toContain('--delete');
+  expect(copies[1]).not.toContain('--exclude');
 });

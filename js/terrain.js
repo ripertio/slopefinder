@@ -26,7 +26,11 @@ export function tileXY(lat,lon,z){
   const n=2**z, r=lat*Math.PI/180;
   return [(lon+180)/360*n, (1-Math.asinh(Math.tan(r))/Math.PI)/2*n];
 }
-const tileUrl=key=>(key in local.tiles?LOCAL:TILE)+key+'.png';
+// Version of the own tiles: the time of their build. In the URL it keeps tiles of an older build, which the browser or the
+// service worker still have, from passing as the current ones.
+export const tileVersion=()=>local.generated||'';
+const ownPath=key=>`${LOCAL}${key}.png${tileVersion()?'?v='+encodeURIComponent(tileVersion()):''}`;
+const tileUrl=key=>key in local.tiles?ownPath(key):`${TILE}${key}.png`;
 // Decode a PNG without a canvas. Browsers with fingerprinting protection (Firefox strict mode, private windows,
 // Brave, Safari) add noise to canvas pixel reads; in terrarium encoding 1 step of red is 256 m, so every slope
 // would come out extreme. Handles 8-bit RGB/RGBA, not interlaced (our tiles and AWS); null for anything else.
@@ -127,7 +131,7 @@ export const clearTiles=()=>{ tiles.clear(); grids.clear(); };
 // own tiles, for the offline fields
 export const hasOwnTile=key=>key in local.tiles;
 export const hasOwnZoom=z=>local.zooms.includes(z);
-export const ownTileUrl=key=>new URL(LOCAL+key+'.png',location.href).href;
+export const ownTileUrl=key=>new URL(ownPath(key),location.href).href;
 
 // ---- slope grids for js/risk.js, calculated once per tile ----
 const heights=(z,x,y)=>tiles.get(`${z}/${x}/${y}:d`);

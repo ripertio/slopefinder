@@ -9,11 +9,18 @@ cd "$(dirname "$0")/.."
 . scripts/deploy.local
 : "${HOST:?HOST not set in scripts/deploy.local}" "${DIR:?DIR not set in scripts/deploy.local}"
 
+# The manifest carries the tile version and rsync would copy it before the tiles: a phone that loads in between would keep
+# old tiles as new ones. So first all tiles, then the manifest, together with removing tiles that no longer exist.
+copy_tiles() {
+  rsync -a --exclude=/manifest.json tiles/ "$HOST:$DIR/tiles/"
+  rsync -a --delete tiles/ "$HOST:$DIR/tiles/"
+}
+
 # --tiles: only copy tiles/ (manifest, peak list, terrain). The container mounts it, so no rebuild or restart;
 # the app reads tiles/manifest.json on its next start.
 if [ "${1:-}" = "--tiles" ]; then
   [ -f tiles/manifest.json ] || { echo "No tiles/manifest.json: build the tiles first." >&2; exit 1; }
-  rsync -a --delete tiles/ "$HOST:$DIR/tiles/"
+  copy_tiles
   exit 0
 fi
 
@@ -39,5 +46,5 @@ case "$run" in
 esac
 
 ssh "$HOST" "cd $DIR && git pull -q --ff-only && git log -1 --format='server at %h %s'"
-rsync -a --delete tiles/ "$HOST:$DIR/tiles/"
+copy_tiles
 ssh "$HOST" "cd $DIR && { test -e .env || (umask 077 && cp .env.example .env); } && docker compose up -d --build && docker compose ps"

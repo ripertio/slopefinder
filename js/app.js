@@ -4,7 +4,7 @@ import {$,DE,fmt,setStatus,load,save,loadSymbols} from './util.js';
 import {loadManifest,loadArea,clearTiles,elevBest} from './terrain.js';
 import {usableBulletin,maxLevel,showBulletin,showIfChanged,loadBulletin,watchBulletin} from './bulletin.js';
 import {initMap} from './map.js';
-import {initOffline,offlineFields,updateOfflineInfo} from './offline.js';
+import {initOffline,offlineFields,updateOfflineInfo,updateFields} from './offline.js';
 import * as panorama from './panorama.js';
 import {applyTheme} from './theme.js';
 let busy=false;
@@ -159,4 +159,4 @@ initMap({moveTo,fields:offlineFields,
 initOffline();
 addEventListener('resize',panorama.draw);
 panorama.draw();
-loadManifest().then(panorama.loadLocalPeaks).then(run);
+loadManifest().then(panorama.loadLocalPeaks).then(run).then(updateFields); // new tiles for the saved fields only after the panorama

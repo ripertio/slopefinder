@@ -9,14 +9,15 @@ const DATA = 'data';                   // region outlines
 const MAX_RUNTIME = 1500;              // ~150 MB
 const MAP = 'map-tiles';               // OpenTopoMap tiles from the map view, trimmed to MAX_MAP
 const MAX_MAP = 2000;                  // ~60 MB
+const NET_WAIT = 1500;                 // ms to wait for the network when there is a stored copy
 const SHELL_FILES = ['./', 'index.html', 'style.css', 'js/util.js', 'js/theme.js', 'js/risk.js', 'js/terrain.js', 'js/bulletin.js', 'js/panorama.js', 'js/map.js', 'js/offline.js', 'js/app.js', 'manifest.webmanifest', 'favicon.svg',
   'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icons/ui/settings.svg',
   'icons/ui/collapse.svg', 'icons/ui/aspect-rose.svg', 'icons/ui/elevation.svg', 'icons/ui/compass.svg', 'icons/ui/layers.svg', 'icons/ui/pin.svg', 'icons/ui/download.svg'];
 const AWS = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
 
 const isMapTile = u => /^[abc]\.tile\.opentopomap\.org$/.test(u.hostname);
-const isTile = u => u.href.startsWith(AWS) ||
-  (u.origin === location.origin && /\/tiles\/\d+\/\d+\/\d+\.png$/.test(u.pathname));
+const isOwnTile = u => u.origin === location.origin && /\/tiles\/\d+\/\d+\/\d+\.png$/.test(u.pathname);
+const isTile = u => u.href.startsWith(AWS) || isOwnTile(u);
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
@@ -39,24 +40,53 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const u = new URL(req.url);
-  if (isTile(u)) e.respondWith(tile(req));
-  else if (isMapTile(u)) e.respondWith(tile(req, MAP, MAX_MAP));
+  if (isTile(u)) e.respondWith(tile(e));
+  else if (isMapTile(u)) e.respondWith(tile(e, MAP, MAX_MAP));
   else if (u.origin === location.origin) e.respondWith(networkFirst(req, SHELL));
   else if (u.hostname === 'regions.avalanches.org') e.respondWith(networkFirst(req, DATA));
   // anything else (bulletins, peak names) goes to the network untouched
 });
 
-// Tiles never change for a URL: answer from any cache, otherwise fetch and keep a copy.
-async function tile(req, cacheName = RUNTIME, max = MAX_RUNTIME) {
+// Tiles never change for a URL: answer from any cache, otherwise fetch and keep a copy. Own tiles carry the version of
+// their build (?v=, see ownTileUrl in js/terrain.js). A copy of another version is used only if the network does not
+// deliver in time, so saved fields stay usable; the page removes them once a field is complete (js/offline.js).
+async function tile(e, cacheName = RUNTIME, max = MAX_RUNTIME) {
+  const req = e.request;
   const hit = await caches.match(req, { ignoreVary: true });
   if (hit) return hit;
-  const res = await fetch(req);
-  if (res.ok) {
-    const c = await caches.open(cacheName);
-    await c.put(req, res.clone());
-    trim(c, cacheName, max);
+  const old = await oldCopy(new URL(req.url));
+  const net = fetch(req).then(async res => {
+    if (res.ok) {
+      const c = await caches.open(cacheName);
+      await c.put(req, res.clone());
+      if (old?.name === RUNTIME) await c.delete(old.url);
+      trim(c, cacheName, max);
+    }
+    return res;
+  });
+  if (!old) return net;
+  e.waitUntil(net.catch(() => {})); // a late answer still goes into the cache
+  try {
+    const res = await Promise.race([net, new Promise((_, reject) => setTimeout(reject, NET_WAIT))]);
+    if (res.ok) return res;
+  } catch {}
+  return await (await caches.open(old.name)).match(old.url, { ignoreVary: true }) || net;
+}
+
+// Where copies of other versions are: path -> {name, url}. Listed once per version, matching with ignoreSearch is slow.
+let others = {};
+async function oldCopy(u) {
+  if (!isOwnTile(u)) return null;
+  if (others.search !== u.search) others = { search: u.search, list: listOthers(u.search) };
+  return (await others.list).get(u.pathname);
+}
+async function listOthers(search) {
+  const list = new Map();
+  for (const name of [RUNTIME, SAVED]) for (const { url } of await (await caches.open(name)).keys()) {
+    const u = new URL(url);
+    if (isOwnTile(u) && u.search !== search) list.set(u.pathname, { name, url });
   }
-  return res;
+  return list;
 }
 
 const puts = {};
@@ -69,7 +99,7 @@ async function trim(c, name, max) {
 
 // Network first, so updates show at once. If the network is slow (mountains) and a copy
 // exists, answer from the cache after `timeout`; without a copy keep waiting for the network.
-async function networkFirst(req, cacheName, timeout = 1500) {
+async function networkFirst(req, cacheName, timeout = NET_WAIT) {
   const c = await caches.open(cacheName);
   const net = fetch(req).then(res => {
     if (res.ok) c.put(req, res.clone());
@@ -84,15 +114,15 @@ async function networkFirst(req, cacheName, timeout = 1500) {
   }
 }
 
-// "Gebiet speichern": the page sends the tile URLs of an area, we copy them into SAVED.
+// Offline fields: the page sends the tile URLs, we copy them into SAVED. id: which of the page's requests the reports belong to.
 self.addEventListener('message', e => {
-  if (e.data?.type === 'save-tiles') e.waitUntil(saveTiles(e.data.urls, e.source));
+  if (e.data?.type === 'save-tiles') e.waitUntil(saveTiles(e.data.urls, e.source, e.data.id));
 });
 
-async function saveTiles(urls, client) {
+async function saveTiles(urls, client, id) {
   const saved = await caches.open(SAVED);
   let next = 0, done = 0, failed = 0, bytes = 0;
-  const report = type => client.postMessage({ type, done, failed, bytes, total: urls.length });
+  const report = type => client.postMessage({ type, id, done, failed, bytes, total: urls.length });
   async function worker() {
     while (next < urls.length) {
       const url = urls[next++];
