@@ -87,7 +87,7 @@ canvas:active{cursor:grabbing}
 .nodata i{width:26px;height:14px;border-radius:3px;border:1px solid #464646;background:repeating-linear-gradient(-45deg,#464646 0 2px,#fff 2px 6px)}
 .card{background:#fff;border-radius:14px;padding:12px;font-size:13px}
 .legend{display:flex;justify-content:space-between;gap:6px}
-.legend b{font-weight:400}
+.legend b{display:inline-block;width:9px;height:9px;border-radius:2px;background:currentColor} /* drawn, a ■ is much wider in some fonts */
 .legend[hidden],.legend [hidden]{display:none}
 #info.go{cursor:pointer}
 .gohint{display:block;margin-top:4px;font-weight:700;color:var(--ink)}
@@ -160,6 +160,8 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
 /* very narrow phones: the legend needs the space */
 @media (max-width:374px){
   .legendrow .legend{padding:9px 8px;gap:3px;font-size:11px}
+  .rscale .steps{font-size:10.5px}
+  .rscale>.unit{white-space:normal;text-align:center}
   .legendrow .round{margin-right:0}
 }
 

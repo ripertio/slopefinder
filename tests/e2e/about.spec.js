@@ -61,8 +61,12 @@ for (const width of [390, 375, 360, 320]) test(`Info-Taste unten rechts in einer
     const i = await info.boundingBox(), l = await legend.boundingBox();
     expect(i.x, layer).toBeGreaterThanOrEqual(l.x + l.width);
     expect(Math.abs(middle(i) - middle(l)), layer).toBeLessThan(2);
-    expect(await legend.evaluate(e => e.scrollWidth <= e.clientWidth), `${layer} legend fits`).toBe(true);
-    expect(l.height, `${layer} no wrapped entries`).toBeLessThanOrEqual(60);
+    expect(await legend.evaluate(e => { // also not into the padding
+      const range = document.createRange(); range.selectNodeContents(e);
+      const inner = range.getBoundingClientRect(), box = e.getBoundingClientRect();
+      return inner.left >= box.left + 7 && inner.right <= box.right - 7;
+    }), `${layer} legend fits`).toBe(true);
+    expect(l.height, `${layer} height`).toBeLessThanOrEqual(70);
   }
   const before = await info.boundingBox();
   await page.getByRole('button', { name: 'Ebenen' }).click();
