@@ -34,21 +34,31 @@ function showPosition(lat,lon){
   $('posTxt').textContent=text; $('mapBtn').setAttribute('aria-label',`Karte: Standpunkt wählen, jetzt ${text}`);
 }
 
+// Bulletin and terrain do not need each other and load at the same time. The panorama is drawn as soon as the terrain is
+// there: without the bulletin all steep slopes are coloured, and the colours follow when it arrives.
+// busy: terrain only, a hanging bulletin must not stop a move to another place.
+let drawn=false; // the panorama of the current place is on the screen
 async function run(){
-  if(busy) return; busy=true;
+  if(busy) return; busy=true; drawn=false;
   await symbolsReady; // chip symbols are templates in icons/ui
   panorama.hideInfo();
+  const lat=+$('lat').value, lon=+$('lon').value;
+  await Promise.all([runBulletin(lat,lon),runTerrain(lat,lon)]);
+}
+async function runBulletin(lat,lon){
+  if(!await loadBulletin(lat,lon)) return; // moved on meanwhile
+  if(drawn) recolour(); else updateLegend();
+  showIfChanged($('bullOnStart').checked);
+}
+async function runTerrain(lat,lon){
   try{
-    const lat=+$('lat').value, lon=+$('lon').value;
     showPosition(lat,lon);
-    setStatus('Lagebericht wird geladen…');
-    await loadBulletin(lat,lon);
-    updateLegend(); showIfChanged($('bullOnStart').checked);
+    setStatus('Gelände wird geladen…');
     const missing=await loadArea(lat,lon,(done,all)=>setStatus(`Gelände wird geladen ${done}/${all}`));
     setStatus('Panorama wird berechnet…');
     await new Promise(r=>setTimeout(r,30));
-    panorama.show(lat,lon,readFilter()); showPosition(lat,lon);
-    updateNoData();
+    panorama.show(lat,lon,readFilter()); drawn=true; showPosition(lat,lon);
+    updateLegend(); updateNoData();
     setStatus('Gipfelnamen werden geladen…');
     await panorama.loadPeaks(lat,lon); panorama.draw();
     // gaps are unknown terrain, not safe terrain: keep the warning visible
@@ -56,6 +66,8 @@ async function run(){
   }catch(e){ setStatus('Fehler: '+e.message); clearTiles(); }
   busy=false;
 }
+// another bulletin, or none any more, for the panorama on the screen; the info card may quote the old one
+const recolour=()=>{ panorama.hideInfo(); rerender(); };
 // Compass button: moves to the current location. Blue while the viewpoint is there, grey otherwise (also while unknown).
 let me=null; // last known location {lat,lon,accuracy}
 function showIfHere(){
@@ -140,8 +152,7 @@ $('bullOnStart').onchange=()=>save('bullOnStart',$('bullOnStart').checked);
 { const l=load('layer'); setLayer(l==='none'?null:COLOUR_LAYERS.includes(l)?l:'slopes'); } // also for layers that no longer exist
 $('contours').checked=load('contours')!==false; panorama.setContours($('contours').checked);
 $('contours').onchange=()=>{ save('contours',$('contours').checked); panorama.setContours($('contours').checked); };
-// the bulletin expired or was renewed while the app is open; the info card may quote the old one
-watchBulletin({busy:()=>busy,changed(){ panorama.hideInfo(); rerender(); }});
+watchBulletin({busy:()=>busy,changed:recolour}); // expired or renewed while the app is open
 initMap({moveTo,fields:offlineFields,
   viewpoint:()=>({lat:+$('lat').value,lon:+$('lon').value,...panorama.viewDirection()}),
   onOpen(){ showLayers(false); panorama.hideInfo(); }});

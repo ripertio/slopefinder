@@ -108,11 +108,13 @@ const published=b=>Date.parse(b.b.publicationTime)||b.fetchedAt;
 // always visible in the chip: when the bulletin was published and until when it is valid
 const dayTime=t=>new Date(t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 function dateText(){
-  if(!bulletin) return 'alle Steilhänge gelten als kritisch';
+  if(!bulletin) return (loading?'bis dahin gelten ':'')+'alle Steilhänge '+(loading?'':'gelten ')+'als kritisch';
   const day=new Date(published(bulletin)||Date.parse(bulletin.b.validTime.startTime)).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'});
   const end=dayTime(bulletin.b.validTime.endTime);
   return isExpired(bulletin)?`Stand ${ago(published(bulletin))} · abgelaufen ${end}`:`vom ${day} · gültig bis ${end}`;
 }
+const LOADING='Lagebericht wird geladen…';
+let loading=false; // for a new place: there is no bulletin yet
 let chipFor=null; // the usable bulletin the chip shows
 function updateChip(){
   const expired=isExpired(bulletin); chipFor=usableBulletin();
@@ -121,7 +123,7 @@ function updateChip(){
   $('chip').setAttribute('aria-label',expired?'Lawinenbericht öffnen: abgelaufen, alle Steilhänge gelten als kritisch':'Lawinenbericht öffnen');
   $('chipDate').textContent=dateText();
   if(!bulletin){
-    setLevel($('chipLvl'),0,'!'); $('chipTxt').textContent='Kein gültiger Lagebericht';
+    setLevel($('chipLvl'),0,loading?'·':'!'); $('chipTxt').textContent=loading?LOADING:'Kein gültiger Lagebericht';
   }else if(expired){
     setLevel($('chipLvl'),0,'!'); $('chipTxt').textContent='Lagebericht abgelaufen';
   }else{
@@ -186,8 +188,8 @@ export function showBulletin(){
   const badge=el('div','',head,'badge'), titles=el('div','',head);
   if(!bulletin){
     setLevel(badge,0,'!');
-    el('h1','Kein gültiger Lagebericht',titles);
-    el('p',bulletinNote,box);
+    el('h1',loading?LOADING:'Kein gültiger Lagebericht',titles);
+    if(bulletinNote) el('p',bulletinNote,box);
     el('p','In der Ansicht „Nur Brennpunkte laut Lagebericht“ werden darum alle Steilhänge eingefärbt.',box);
   }else{
     const expired=isExpired(bulletin), {b,name,id}=bulletin, [main,...rest]=b.avalancheProblems||[];
@@ -237,12 +239,15 @@ async function findBulletin(lat,lon){
 }
 let triedAt=-Infinity; // last try to replace an expired bulletin
 let place=null, loads=0; // position of the bulletin; number of the latest load, an earlier one that ends later is dropped
+// -> false if another load has started meanwhile
 export async function loadBulletin(lat,lon){
-  const mine=++loads; place=[lat,lon]; triedAt=-Infinity; bulletin=null; bulletinNote='';
+  const mine=++loads; place=[lat,lon]; triedAt=-Infinity; bulletin=null; bulletinNote=''; loading=true;
+  updateChip(); // not the bulletin of the last place
   const found=await findBulletin(lat,lon);
-  if(mine!==loads) return;
-  bulletin=found.bulletin; bulletinNote=found.note;
-  updateChip();
+  if(mine!==loads) return false;
+  bulletin=found.bulletin; bulletinNote=found.note; loading=false;
+  updateChip(); if($('bull').open) showBulletin();
+  return true;
 }
 // ---- the app can stay open longer than the bulletin is valid ----
 const CHECK_EVERY=6e4, RETRY_EVERY=5*6e4;
