@@ -45,15 +45,18 @@ const checked=(r,gap)=>gap&&r.cls<=1?{...r,cls:0,unknown:true}:r;
 // ---- GRM, Graphical Reduction Method (SLF) ----
 // Outside the core zone one level lower. Limits: the line for less experienced people in the SLF graphic (40/35/30°),
 // continued to 25° at level 4; high risk from 5° above it.
-const GRM_RADIUS=[0,20,20,70,100];
-// steepest(r): {deg,gap} of the steepest place (about 20 x 20 m) within r metres, see steepestTile
+// Search area: a circle. PAUSED (user, 26 Dec 2026): at level 3 the whole slope up to the next ridge instead of 70 m.
+// To switch it on: WHOLE_SLOPE=3 and 150 instead of 70 in GRM_RADIUS and CARD_RADIUS (own limit, the sources give none)
+const WHOLE_SLOPE=null, GRM_RADIUS=[0,20,20,70,100];
+// steepest(r,whole): {deg,gap} of the steepest place (about 20 x 20 m) within r metres, see steepestTile; whole: only up to
+// the next ridge, see steepestInSlope
 export function grm({bulletin,h,aspect,steepest}){
   const given=levelAt(bulletin,h);
   if(!given) return null;
   if(given===STOP) return {stop:true,level:given};
-  const critical=isCritical(bulletin,h,aspect), level=critical?given:Math.max(1,given-1), r=GRM_RADIUS[level];
-  const {deg,gap}=steepest(r), limit=45-5*level;
-  return checked({method:'grm',cls:deg>=limit+5?3:deg>=limit?2:1,level,given,critical,r,deg,limit},gap);
+  const critical=isCritical(bulletin,h,aspect), level=critical?given:Math.max(1,given-1), r=GRM_RADIUS[level], whole=level===WHOLE_SLOPE;
+  const {deg,gap}=steepest(r,whole), limit=45-5*level;
+  return checked({method:'grm',cls:deg>=limit+5?3:deg>=limit?2:1,level,given,critical,r,whole,deg,limit},gap);
 }
 
 // ---- SnowCard (DAV) ----
@@ -74,10 +77,10 @@ export function snowcard({bulletin,h,aspect,steepest}){
   const level=levelAt(bulletin,h);
   if(!level) return null;
   if(level===STOP) return {stop:true,level};
-  const critical=isCritical(bulletin,h,aspect), r=CARD_RADIUS[level], {deg,gap}=steepest(r);
+  const critical=isCritical(bulletin,h,aspect), r=CARD_RADIUS[level], whole=level===WHOLE_SLOPE, {deg,gap}=steepest(r,whole);
   const value=cardValue(CARD[critical?'critical':'other'][level],deg);
   // cls: 0 grey (under 27°), 1 green, 2 yellow, 3 orange, 4 red
-  return checked({method:'snowcard',cls:deg>=CARD_MIN?1+Math.floor(value):0,value,level,critical,r,deg},gap);
+  return checked({method:'snowcard',cls:deg>=CARD_MIN?1+Math.floor(value):0,value,level,critical,r,whole,deg},gap);
 }
 
 // ---- SLABS (Degraeuwe, Schmudlach, Winkler, Köhler 2024, Cold Regions Sci. Technol. 221, 104169, CC BY 4.0) ----
@@ -110,7 +113,7 @@ const RR_DL=4.3, RR_AOF=3.4, ELEVATED=2.52, HIGH=6.73; // Table 1; limits as mul
 const AVERAGE=slopeFactor(40)*elevationFactor(1000)*RR_AOF/ELEVATED;
 // level 1 without a core zone: the paper's risk-based default (W over N to SE, above 2000 m)
 const LEVEL1={aspects:['W','NW','N','NE','E','SE'],elevation:{lowerBound:'2000'}};
-// area(): the slope area around the point, {msa, sectors, gap}, see slopeAreaTile
+// area(): the slope area around the point, {msa, sectors, gap}, see foldArea and slopeAreaTile
 export function slabs({bulletin,h,aspect,area}){
   const dl=levelAt(bulletin,h);
   if(!dl) return null;
@@ -133,10 +136,10 @@ export function slabs({bulletin,h,aspect,area}){
 // ---- slopes around a point, for a whole terrain tile ----
 // gap: 1 where elevation data is missing in the area; the values then come from the known part (NaN if there is none)
 const mpp=(z,Y)=>40075016*Math.cos(tileLat(z,Y+.5)*Math.PI/180)/(256*2**z); // metres per pixel
-// steepest place of about 20 x 20 m (mean slope of the cells in it) within r metres
-export function steepestTile(heights,z,X,Y,r){
-  const m=mpp(z,Y), R=Math.floor(r/m), B=Math.max(0,Math.round((20/m-1)/2)); // reach and half patch in cells; 0 on coarse tiles
-  const {s,N}=slopeGrid(heights,z,X,Y,R+B), M=256+2*R, w=2*B+1;
+// mean slope of about 20 x 20 m around each cell of a tile and R cells around it; holes: 1 where part of the data is missing
+function patchGrid(heights,z,X,Y,R,full){
+  const m=mpp(z,Y), B=Math.max(0,Math.round((20/m-1)/2)); // reach and half patch in cells; 0 on coarse tiles
+  const {s,N,h}=slopeGrid(heights,z,X,Y,R+B,full), M=256+2*R, w=2*B+1;
   // mean of the known cells of each patch; NaN if it has none
   const patch=new Float32Array(M*M), holes=new Uint8Array(M*M);
   for(let j=0;j<M;j++) for(let i=0;i<M;i++){
@@ -144,6 +147,11 @@ export function steepestTile(heights,z,X,Y,r){
     for(let jj=0;jj<w;jj++) for(let ii=0;ii<w;ii++){ const v=s[(j+jj)*N+i+ii]; if(v===v){ sum+=v; n++; } }
     patch[j*M+i]=n?sum/n:-1; holes[j*M+i]=n<w*w?1:0;
   }
+  return {patch,holes,M,m,B,N,h};
+}
+// steepest place of about 20 x 20 m within r metres
+export function steepestTile(heights,z,X,Y,r){
+  const R=Math.floor(r/mpp(z,Y)), {patch,holes,M,m}=patchGrid(heights,z,X,Y,R);
   // highest value in a circle: per row of the circle two overlapping windows of 2^k cells
   const highest=(from,out)=>{
     const steps=[from];
@@ -160,8 +168,38 @@ export function steepestTile(heights,z,X,Y,r){
   for(let i=0;i<65536;i++) if(deg[i]<0) deg[i]=NaN;
   return {deg,gap};
 }
+// Steepest place in the whole slope around a point: along RAYS directions up to 150 m, uphill and downhill. A ridge ends it: the
+// ground rises by RIDGE metres or more and then falls again by as much; what lies behind the highest point does not count.
+// Flat parts, small humps and the foot of the slope do not end it, nor does the opposite side of a gully (on the safe side).
+const RAYS=48, RIDGE=5, SLOPE_REACH=150;
+export function wholeSlopeTile(heights,z,X,Y){
+  const R=Math.ceil(SLOPE_REACH/mpp(z,Y))+1;
+  return {...patchGrid(heights,z,X,Y,R,true),R};
+}
+const RAY_DIRS=Array.from({length:RAYS},(_,k)=>[Math.sin(k*2*Math.PI/RAYS),Math.cos(k*2*Math.PI/RAYS)]);
+export function steepestInSlope({patch,holes,h,M,N,B,R,m},px,py){
+  const i0=px+R, j0=py+R, q0=j0*M+i0, h0=h[(j0+B)*N+i0+B], n=Math.floor(SLOPE_REACH/m);
+  let deg=patch[q0], gap=holes[q0]===1;
+  for(const [dx,dy] of RAY_DIRS){
+    let low=h0, high=h0, best=-1, bestHigh=-1, open=false, openHigh=false, ridge=false; // ..High: up to the highest point
+    for(let k=1;k<=n;k++){
+      const i=Math.round(i0+dx*k), j=Math.round(j0+dy*k), q=j*M+i, v=h[(j+B)*N+i+B];
+      if(v!==v){ open=true; break; }
+      if(patch[q]>best) best=patch[q];
+      if(holes[q]) open=true;
+      if(v<low){ if(high-low<RIDGE||v<low-RIDGE) high=v; low=v; }
+      if(v>=high){ high=v; bestHigh=best; openHigh=open; }
+      else if(high-low>=RIDGE&&high-v>=RIDGE){ ridge=true; break; }
+    }
+    if(ridge){ best=bestHigh; open=openHigh; }
+    if(best>deg) deg=best;
+    gap||=open;
+  }
+  return {deg:deg<0?NaN:deg,gap};
+}
 // Slope area of SLABS. msa: 85th percentile of the slope (MSA40, control radius 40 m). sectors: cells over 25° per aspect
-// N..NW, 8 numbers per point. The paper's area follows terrain folds; here a square of the area of a 40 m circle (70 m side)
+// N..NW, 8 numbers per point. The paper's area follows terrain folds; here a square of the area of a 40 m circle (70 m side).
+// Used on coarse tiles; fine ones see foldArea
 export function slopeAreaTile(heights,z,X,Y){
   const P=Math.round(35/mpp(z,Y)), {s,a,N}=slopeGrid(heights,z,X,Y,P), w=2*P+1; // P 0 = the pixel's own slope (coarse tiles far away)
   const msa=new Float32Array(65536), gap=new Uint8Array(65536), sectors=new Uint8Array(65536*8), hist=new Int32Array(361), sect=new Int32Array(8);
@@ -182,18 +220,103 @@ export function slopeAreaTile(heights,z,X,Y){
   }
   return {msa,sectors,gap};
 }
+// ---- slope area of SLABS on fine tiles: base form, cut at terrain folds ----
+// Own implementation after Appendix A.3 of the paper: an area that looks mostly uphill (two linked circle segments) and ends
+// where the accumulated terrain folds reach a threshold. The paper does not give the threshold; FOLD_END and FOLD_MIN are
+// derived from the three areas drawn in Fig. A.10 and A.11 (mean error of the slope's end about 20 m; best 78° with
+// 10 m terrain data, 52° with 20 m data; 70° for
+// both, user's choice: with 20 m data (Germany) slopes end later, which is on the strict side). Left out: forest, and the size on ridges and in gullies
+// (depends on a plan curvature whose unit is not published).
+const FOLD_START=20, FOLD_MIN=4, FOLD_END=70; // metres without counting, degrees that do not count, sum of degrees per 10 m
+const AREA_RADIUS=40, REACH=320; // control radius of MSA40; longest base form in metres
+// up/down: radius of the segments uphill and downhill in metres, angle: opening angle in degrees
+export function slopeForm(deg){
+  if(deg<5) return {up:AREA_RADIUS,down:AREA_RADIUS,angle:180}; // flat: circle
+  const t=Math.min(1,(deg-5)/40), angle=120-90*t, ratio=.3-.2*t, a=angle*Math.PI/180, s=Math.sin(a/2), c=Math.cos(a/2);
+  // radius so that the form has the area of the control circle, then larger on steep slopes (from 25°, 2.5 times at 55°)
+  const area=(a-Math.sin(a))*(1+ratio*ratio)/2+(1+ratio)*(1+ratio)*s*c;
+  const up=AREA_RADIUS*Math.sqrt(Math.PI/area)*(1+1.5*Math.min(1,Math.max(0,(deg-25)/30)));
+  return {up,down:up*ratio,angle};
+}
+// length of the form in RAYS directions, clockwise from uphill, per full degree of slope
+const forms=[];
+function formReach(deg){
+  const k=Math.min(90,Math.round(deg));
+  return forms[k]??=Array.from({length:RAYS},(_,i)=>{
+    const {up,down,angle}=slopeForm(k), half=angle/2*Math.PI/180, t=Math.min(i,RAYS-i)*2*Math.PI/RAYS; // left and right are the same
+    if(t<=half) return up;
+    if(t>=Math.PI-half) return down;
+    // the straight side from the end of one segment to the end of the other
+    const x1=up*Math.sin(half), y1=up*Math.cos(half), x2=down*Math.sin(half), y2=-down*Math.cos(half);
+    return (x1*y2-y1*x2)/(Math.sin(t)*(y2-y1)-Math.cos(t)*(x2-x1));
+  });
+}
+// slope, aspect and terrain fold (largest angle between 5 pairs of opposite slope normals on a circle of 10 m radius)
+// of a tile and its surroundings
+export function foldTile(heights,z,X,Y){
+  const m=mpp(z,Y), P=Math.min(255,Math.ceil(REACH/m)+4), g=slopeGrid(heights,z,X,Y,P,true), {N,s,dir}=g;
+  const nx=new Float32Array(N*N), ny=new Float32Array(N*N), nz=new Float32Array(N*N), fold=new Float32Array(N*N).fill(NaN);
+  for(let i=0;i<N*N;i++){ const t=s[i]/57.29578, h=Math.sin(t); nx[i]=h*Math.sin(dir[i]); ny[i]=h*Math.cos(dir[i]); nz[i]=Math.cos(t); }
+  const B=Math.ceil(10/m)+1, pairs=[0,1,2,3,4].map(k=>{
+    const x=10/m*Math.sin(k*Math.PI/5), y=10/m*Math.cos(k*Math.PI/5), i=Math.floor(x), j=Math.floor(y), u=x-i, v=y-j;
+    return {o:j*N+i,w:[(1-u)*(1-v),u*(1-v),(1-u)*v,u*v]};
+  });
+  // bilinear at the offset, and mirrored at the opposite one
+  const near=(a,q,{o,w},d)=>a[q+d*o]*w[0]+a[q+d*(o+1)]*w[1]+a[q+d*(o+N)]*w[2]+a[q+d*(o+N+1)]*w[3];
+  for(let j=B;j<N-B;j++) for(let i=B;i<N-B;i++){
+    const q=j*N+i; let low=2;
+    for(const p of pairs){
+      const ax=near(nx,q,p,1), ay=near(ny,q,p,1), az=near(nz,q,p,1), bx=near(nx,q,p,-1), by=near(ny,q,p,-1), bz=near(nz,q,p,-1);
+      const cos=(ax*bx+ay*by+az*bz)/Math.sqrt((ax*ax+ay*ay+az*az)*(bx*bx+by*by+bz*bz));
+      if(!(cos>=low)) low=cos; // NaN stays: no data
+      if(low!==low) break;
+    }
+    fold[q]=low===low?Math.acos(Math.max(-1,Math.min(1,low)))*57.29578:NaN;
+  }
+  return {...g,fold,P,m};
+}
+// distance in metres from cell q to the end of the slope in direction (dx,dy) in cells, at most max; visit(cell, metres) on the way
+export function foldEnd({N,fold,m},i0,j0,dx,dy,max,visit){
+  let sum=0;
+  for(let r=m;r<=max;r+=m){
+    const q=Math.round(j0+dy*r/m)*N+Math.round(i0+dx*r/m), f=fold[q];
+    if(visit?.(q,r)===false) return r;
+    if(r>=FOLD_START&&f>FOLD_MIN) sum+=(f-FOLD_MIN)*m/10;
+    if(sum>=FOLD_END) return r;
+  }
+  return max;
+}
+const areaHist=new Float64Array(361);
+// slope area around pixel (px,py) of the tile: msa, sectors and gap as in slopeAreaTile, sectors as shares of 255
+export function foldArea(grid,px,py){
+  const {s,a,dir,N,P,m}=grid, i0=px+P, j0=py+P, q0=j0*N+i0, sect=new Float64Array(8), sectors=new Uint8Array(8);
+  if(s[q0]!==s[q0]) return {msa:NaN,sectors,gap:true};
+  areaHist.fill(0); let total=0, gap=false;
+  const add=(q,w)=>{ const v=s[q]; total+=w; areaHist[Math.floor(v*4)]+=w; if(v>25) sect[a[q]]+=w; };
+  add(q0,RAYS*m/8); // the cell itself; further out a sample stands for a ring sector, which grows with the distance
+  const reach=formReach(s[q0]), up=dir[q0]+Math.PI;
+  for(let k=0;k<RAYS;k++){
+    const t=up+k*2*Math.PI/RAYS;
+    foldEnd(grid,i0,j0,Math.sin(t),-Math.cos(t),reach[k],(q,r)=>{ if(s[q]!==s[q]||grid.fold[q]!==grid.fold[q]){ gap=true; return false; } add(q,r); });
+  }
+  let c=0, b=0; while(c+areaHist[b]<.85*total&&b<360) c+=areaHist[b++];
+  const most=Math.max(...sect); if(most) for(let k=0;k<8;k++) sectors[k]=Math.round(sect[k]/most*255);
+  return {msa:(b+(.85*total-c)/areaHist[b])/4,sectors,gap};
+}
 // slope (s, degrees, NaN without data) and aspect sector (a, 0 = N .. 7 = NW) of a tile and P pixels around it
-function slopeGrid(heights,z,X,Y,P){
+// full: also the aspect in radians (dir) and the heights (h)
+function slopeGrid(heights,z,X,Y,P,full){
   const m=mpp(z,Y), N=256+2*P;
   const nb=[]; for(let j=-1;j<=1;j++) for(let i=-1;i<=1;i++) nb.push(heights(z,X+i,Y+j));
   const hAt=(gx,gy)=>{ const d=nb[((gy>>8)-Y+1)*3+(gx>>8)-X+1]; return d?d[(gy&255)*256+(gx&255)]:NaN; };
-  const s=new Float32Array(N*N), a=new Uint8Array(N*N), x0=X*256-P, y0=Y*256-P;
+  const s=new Float32Array(N*N), a=new Uint8Array(N*N), dir=full?new Float32Array(N*N):null, h=full?new Float32Array(N*N):null, x0=X*256-P, y0=Y*256-P;
   for(let j=0;j<N;j++) for(let i=0;i<N;i++){
     const gx=x0+i, gy=y0+j;
     const dx=(hAt(gx+1,gy)-hAt(gx-1,gy))/(2*m), dy=(hAt(gx,gy+1)-hAt(gx,gy-1))/(2*m); // y grows to the south
     s[j*N+i]=Math.atan(Math.hypot(dx,dy))*57.29578;
-    a[j*N+i]=Math.round(Math.atan2(-dx,dy)*4/Math.PI+8)%8;
+    const t=Math.atan2(-dx,dy);
+    a[j*N+i]=Math.round(t*4/Math.PI+8)%8; if(full){ dir[j*N+i]=t; h[j*N+i]=hAt(gx,gy); }
   }
-  return {s,a,N};
+  return {s,a,dir,h,N};
 }
 const tileLat=(z,y)=>Math.atan(Math.sinh(Math.PI*(1-2*y/2**z)))*180/Math.PI;

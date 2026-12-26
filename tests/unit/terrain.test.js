@@ -18,6 +18,7 @@ test('decodes the tile and measures slope and aspect', () => {
 test('slope of the surroundings, for the risk methods', () => {
   expect(steepestAt(LAT, LON, Z, 20)).toMatchObject({ gap: false });
   expect(steepestAt(LAT, LON, Z, 20).deg).toBeCloseTo(SLOPE, 0);
+  expect(steepestAt(LAT, LON, Z, 150, true).deg).toBeCloseTo(SLOPE, 0);
   const area = slopeAreaAt(LAT, LON, Z);
   expect(Math.abs(area.msa - SLOPE)).toBeLessThan(.3); // counted in 0.25° bins
   expect(area.gap).toBe(false);

@@ -1,14 +1,14 @@
 // Terrain: elevation tiles (own LiDAR tiles in tiles/, AWS Terrain Tiles elsewhere), heights, slope and aspect.
 // Loaded tiles stay in this module; everyone else asks by position.
 import {fmt} from './util.js';
-import {slopeAreaTile,steepestTile} from './risk.js';
+import {foldArea,foldTile,slopeAreaTile,steepestInSlope,steepestTile,wholeSlopeTile} from './risk.js';
 
 const TILE='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
 const LOCAL='tiles/'; // built by scripts/build_tiles.py; manifest lists the tiles and their source resolution
 export const MAXD=25000; // how far the panorama looks, in metres
 let local={tiles:{},zooms:[]};
 const tiles=new Map(); // '<z>/<x>/<y>' -> loading, ':d' -> heights
-const grids=new Map(); // '<z>/<x>/<y>' -> {'s<r>' and 'area': slope grids for js/risk.js}
+const grids=new Map(); // '<z>/<x>/<y>' -> {'s<r>', 'slope', 'area' and 'fold': slope grids for js/risk.js}
 
 // finest tiles as far out as they still add detail: slopes are measured over 2 tile pixels
 // (z14 13 m, z13 26 m, z12 52 m), a screen pixel is 1/8° (9 m at 4 km, 22 m at 10 km, 44 m at 20 km)
@@ -139,18 +139,31 @@ function gridAt(la,lo,z,kind,tile){ // -> [grid of the tile, index of the point 
 }
 // At the edge of the fine tiles a part of the search area can be missing: coarser tiles complete it, and the
 // higher of the two values counts. gap stays true only if no zoom covers the area.
-// steepest place within r metres (GRM, SnowCard)
-export function steepestAt(la,lo,z,r){
-  const [g,i]=gridAt(la,lo,z,'s'+r,(X,Y)=>steepestTile(heights,z,X,Y,r)), deg=g.deg[i];
-  if(!g.gap[i]) return {deg,gap:false};
-  const c=z>11?steepestAt(la,lo,z-1,r):null;
+// results that are calculated only for the pixels that are asked for: grid(heights,z,X,Y) once per tile, at(grid,x,y) per pixel
+function perPixel(la,lo,z,kind,grid,at){
+  const [g,i]=gridAt(la,lo,z,kind,(X,Y)=>({grid:grid(heights,z,X,Y),done:new Map()}));
+  let r=g.done.get(i); if(!r) g.done.set(i,r=at(g.grid,i&255,i>>8));
+  return r;
+}
+// steepest place within r metres (GRM, SnowCard); whole: in the whole slope, up to the next ridge
+export function steepestAt(la,lo,z,r,whole=false){
+  let deg, gap;
+  if(whole) ({deg,gap}=perPixel(la,lo,z,'slope',wholeSlopeTile,steepestInSlope));
+  else{ const [g,i]=gridAt(la,lo,z,'s'+r,(X,Y)=>steepestTile(heights,z,X,Y,r)); deg=g.deg[i]; gap=!!g.gap[i]; }
+  if(!gap) return {deg,gap};
+  const c=z>11?steepestAt(la,lo,z-1,r,whole):null;
   return {deg:c?higher(deg,c.deg):deg,gap:!c||c.gap};
 }
 const higher=(a,b)=>a!==a?b:b!==b?a:Math.max(a,b); // NaN = unknown
+const FOLD_ZOOM=14; // terrain folds are measured over 20 m: only the finest tiles show them
 // slope area around the point (SLABS)
 export function slopeAreaAt(la,lo,z){
-  const [g,i]=gridAt(la,lo,z,'area',(X,Y)=>slopeAreaTile(heights,z,X,Y)), msa=g.msa[i];
-  const c=g.gap[i]&&z>11?slopeAreaAt(la,lo,z-1):null;
-  if(c&&!c.gap) return {...c,msa:higher(msa,c.msa)};
-  return {msa,sectors:g.sectors.subarray(i*8,i*8+8),gap:!!g.gap[i]};
+  let area;
+  if(z>=FOLD_ZOOM) area=perPixel(la,lo,z,'fold',foldTile,foldArea); // up to the next terrain fold
+  else{
+    const [g,i]=gridAt(la,lo,z,'area',(X,Y)=>slopeAreaTile(heights,z,X,Y));
+    area={msa:g.msa[i],sectors:g.sectors.subarray(i*8,i*8+8),gap:!!g.gap[i]};
+  }
+  const c=area.gap&&z>11?slopeAreaAt(la,lo,z-1):null;
+  return c&&!c.gap?{...c,msa:higher(area.msa,c.msa)}:area;
 }

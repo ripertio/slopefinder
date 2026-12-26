@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { elevationFactor, grm, levelAt, slabs, slopeAreaTile, slopeFactor, snowcard, steepestTile } from '../../js/risk.js';
+import { elevationFactor, foldArea, foldTile, grm, levelAt, slabs, slopeAreaTile, slopeForm, slopeFactor, snowcard, steepestInSlope, steepestTile, wholeSlopeTile } from '../../js/risk.js';
 
 const LEVEL = ['', 'low', 'moderate', 'considerable', 'high', 'very_high'];
 // core zone: north side above 2000 m
@@ -23,8 +23,8 @@ describe('GRM', () => {
     expect([1, 2, 3, 4].map(level => rateGrm(level, 30, place).level)).toEqual([1, 1, 2, 3]);
     expect(rateGrm(4, 30, place).cls).toBe(2);
   });
-  test('search radius follows the level that is used', () => {
-    const radius = (level, place) => { let r; grm({ bulletin: bulletin(level), ...place, steepest: v => { r = v; return { deg: 30, gap: false }; } }); return r; };
+  test('search radius follows the level that is used (whole slope at level 3 is paused)', () => {
+    const radius = (level, place) => { let r; grm({ bulletin: bulletin(level), ...place, steepest: (v, whole) => { r = whole ? `slope ${v}` : v; return { deg: 30, gap: false }; } }); return r; };
     expect([1, 2, 3, 4].map(level => radius(level, CRITICAL))).toEqual([20, 20, 70, 100]);
     expect([1, 2, 3, 4].map(level => radius(level, OTHER_ASPECT))).toEqual([20, 20, 20, 70]);
   });
@@ -59,9 +59,9 @@ describe('SnowCard', () => {
       }
     }
   });
-  test('no level is subtracted; search radius per level', () => {
+  test('no level is subtracted; search area per level', () => {
     for (const place of [CRITICAL, OTHER_ASPECT]) {
-      const seen = [1, 2, 3, 4].map(level => { let r; const { level: used } = snowcard({ bulletin: bulletin(level), ...place, steepest: v => { r = v; return { deg: 30, gap: false }; } }); return [used, r]; });
+      const seen = [1, 2, 3, 4].map(level => { let r; const { level: used } = snowcard({ bulletin: bulletin(level), ...place, steepest: (v, whole) => { r = whole ? `slope ${v}` : v; return { deg: 30, gap: false }; } }); return [used, r]; });
       expect(seen).toEqual([[1, 20], [2, 40], [3, 70], [4, 100]]);
     }
   });
@@ -192,6 +192,81 @@ describe('slope of a terrain tile', () => {
     const spike = steepestTile(only(make((x, y) => x === 128 && y === 128 ? 12 : 0)), ...KEY, 20).deg[MIDDLE];
     expect(spike).toBeGreaterThan(5);
     expect(spike).toBeLessThan(30); // about 43° in the cells beside it
+  });
+});
+
+describe('whole slope up to the next ridge (paused, not used by GRM and SnowCard at the moment)', () => {
+  const KEY = [14, 8667, 5744], MPP = 40075016 * Math.cos(47.24 * Math.PI / 180) / (256 * 2 ** 14);
+  // heights at [metres east of the point, metres], straight in between
+  const profile = (...points) => {
+    const height = m => { let i = 1; while (i < points.length - 1 && m > points[i][0]) i++; const [a, ha] = points[i - 1], [b, hb] = points[i]; return ha + (m - a) / (b - a) * (hb - ha); };
+    const tiles = [-1, 0, 1].map(d => new Float32Array(65536).map((_, i) => height((d * 256 + (i & 255) - 128) * MPP)));
+    return steepestInSlope(wholeSlopeTile((z, x) => tiles[x - KEY[1] + 1], ...KEY), 128, 128);
+  };
+  test('counts above and below the point, further than the old 70 m, up to 150 m', () => {
+    expect(profile([-3000, 0], [90, 1000], [130, 1040], [3000, 1100]).deg).toBeGreaterThan(40); // steep part 90 m above
+    expect(profile([-3000, 0], [-130, 100], [-90, 140], [3000, 1140]).deg).toBeGreaterThan(40); // and 90 m below
+    expect(profile([-3000, 0], [200, 1000], [240, 1040], [3000, 1100]).deg).toBeLessThan(25); // too far
+  });
+  test('a ridge ends the slope: the steep far side does not count', () => {
+    expect(profile([-3000, -1000], [60, 1020], [3000, -4000]).deg).toBeLessThan(47); // about 34° up to the ridge, 60° behind
+  });
+  test('flat parts, small humps and the foot of the slope do not end it', () => {
+    expect(profile([-3000, 0], [20, 600], [60, 600], [130, 670], [3000, 700]).deg).toBeGreaterThan(40); // terrace
+    expect(profile([-3000, 0], [20, 600], [40, 598], [130, 688], [3000, 700]).deg).toBeGreaterThan(40); // hump of 2 m
+    expect(profile([-3000, 0], [40, 0], [130, 90], [3000, 100]).deg).toBeGreaterThan(40); // the point is on the flat below
+  });
+  test('on the ridge itself both sides count', () => {
+    expect(profile([-3000, -1000], [0, 1000], [3000, -4000]).deg).toBeGreaterThan(50);
+  });
+  test('missing elevation data is reported, unless a ridge ends the slope before', () => {
+    const only = height => (z, x, y) => x === KEY[1] ? new Float32Array(65536).map((_, i) => height((i & 255) * MPP)) : undefined;
+    const slope = wholeSlopeTile(only(m => m * .6), ...KEY);
+    expect(steepestInSlope(slope, 245, 128)).toMatchObject({ gap: true });
+    expect(steepestInSlope(slope, 128, 128)).toMatchObject({ gap: false });
+  });
+});
+
+describe('slope area up to the next terrain fold (SLABS, fine tiles)', () => {
+  const KEY = [14, 8667, 5744], MPP = 40075016 * Math.cos(47.24 * Math.PI / 180) / (256 * 2 ** 14);
+  const tan = deg => Math.tan(deg * Math.PI / 180);
+  // terrain that only changes from west to east, as [metres east of the point, slope in degrees from there on]; also in the neighbour tiles
+  const area = (...parts) => {
+    const height = m => parts.reduce((h, [from, deg], i) => {
+      const to = parts[i + 1]?.[0] ?? Infinity;
+      return m <= from && i ? h : h + (Math.min(m, to) - (i ? from : 0)) * tan(deg);
+    }, 0);
+    const tile = x => new Float32Array(65536).map((_, i) => 5000 + height(((x - KEY[1]) * 256 + (i & 255) - 128) * MPP));
+    const tiles = [-1, 0, 1].map(d => tile(KEY[1] + d));
+    return foldArea(foldTile((z, x) => tiles[x - KEY[1] + 1], ...KEY), 128, 128);
+  };
+  test('base form: long and narrow on steep slopes, mostly uphill', () => {
+    expect(slopeForm(30).up).toBeCloseTo(103.7, 1); // as drawn in Fig. A.10 of the paper, there for 100 instead of 40 m
+    expect(slopeForm(30).down).toBeCloseTo(18, 0);
+    expect(slopeForm(30).angle).toBeCloseTo(63.75, 2);
+    expect(slopeForm(3)).toEqual({ up: 40, down: 40, angle: 180 }); // flat: a circle
+  });
+  test('an even slope', () => {
+    const a = area([-9999, 35]);
+    expect(a.msa).toBeCloseTo(35, 0);
+    expect(a.gap).toBe(false);
+    expect(a.sectors[6]).toBeGreaterThan(0); // W
+    expect([...a.sectors].reduce((x, y) => x + y)).toBe(a.sectors[6]);
+  });
+  test('a steeper part above counts, one below does not', () => {
+    expect(area([-9999, 30], [50, 42]).msa).toBeGreaterThan(38);
+    expect(area([-9999, 42], [-50, 30]).msa).toBeLessThan(32);
+  });
+  test('a ridge ends the slope: the steeper far side does not count', () => {
+    const a = area([-9999, 32], [45, -50]);
+    expect(a.msa).toBeLessThan(35);
+    expect(a.sectors[2]).toBeLessThan(a.sectors[6] * .25); // E
+  });
+  test('missing elevation data only matters inside the area', () => {
+    const only = (z, x, y) => x === KEY[1] && y === KEY[2] ? new Float32Array(65536).map((_, i) => (i & 255) * MPP * tan(35)) : undefined;
+    const grid = foldTile(only, ...KEY);
+    expect(foldArea(grid, 250, 128).gap).toBe(true); // uphill is the edge of the tile
+    expect(foldArea(grid, 128, 128).gap).toBe(false);
   });
 });
 

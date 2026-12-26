@@ -17,7 +17,9 @@ test('tap text says method, result and what it is based on', () => {
   expect(at(grmAt, 0)).toBe('GRM: erhöhtes Risiko, Stufe 2, kritische Lage, steilste Stelle im Umkreis von 20 m 38° (erhöht ab 35°, hoch ab 40°)');
   expect(at(grmAt, 180)).toBe('GRM: tiefes Risiko, Stufe 1 statt 2, keine kritische Lage, steilste Stelle im Umkreis von 20 m 38° (erhöht ab 40°, hoch ab 45°)');
   expect(at(snowcardAt, 0)).toBe('SnowCard: Orange, Stufe 2, ungünstig, steilste Stelle im Umkreis von 40 m 38°');
-  expect(at(slabsAt, 0)).toMatch(/^SLABS: [\d.,]+× Durchschnittsrisiko, Stufe 2,.* kritische Expositionen 0 %$/); // the slope faces west
+  const level3 = { ...b, dangerRatings: [{ mainValue: 'considerable' }] };
+  expect(ratingText(grmAt(level3, LAT, LON, Z, 3000, 0))).toContain('steilste Stelle im Umkreis von 70 m 38°');
+  expect(at(slabsAt, 0)).toMatch(/^SLABS: [\d.,]+× Durchschnittsrisiko, Stufe 2, Hangneigung \(85 % im Hangbereich\) 38°,.* kritische Expositionen 0 %$/); // the slope faces west
   expect(ratingText({ method: 'snowcard', cls: 0, level: 2, critical: true, r: 40, deg: 20 })).toContain('unter 27° nicht bewertet');
   expect(ratingText({ method: 'snowcard', cls: 2, level: 1, critical: false, r: 20, deg: 45 })).toContain('über 42° endet die Grafik');
   expect(ratingText({ stop: true, level: 5 })).toBe('Stufe 5: Verzicht');

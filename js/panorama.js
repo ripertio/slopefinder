@@ -17,18 +17,18 @@ const riskLayer=()=>layer in RATE?layer:null;
 const clampEl=el=>Math.max(BOTTOM+VIEW/2,Math.min(TOP-VIEW/2,el));
 
 // ---- risk layers: texts and colours (theme.js) ----
-const steepestText=rt=>`steilste Stelle im Umkreis von ${rt.r} m ${Math.round(rt.deg)}°`;
+const steepestText=rt=>`steilste Stelle im ${rt.whole?`ganzen Hang (bis ${rt.r} m)`:`Umkreis von ${rt.r} m`} ${Math.round(rt.deg)}°`;
 const RISK_TEXT={
   grm:rt=>`GRM: ${['','tiefes','erhöhtes','hohes'][rt.cls]} Risiko, Stufe ${rt.level}${rt.level<rt.given?` statt ${rt.given}`:''}, ${rt.critical?'':'keine '}kritische Lage, ${steepestText(rt)} (erhöht ab ${rt.limit}°, hoch ab ${rt.limit+5}°)`,
   snowcard:rt=>`SnowCard: ${rt.cls?['Grün','Gelb','Orange','Rot'][rt.cls-1]:'unter 27° nicht bewertet'}, Stufe ${rt.level}, ${rt.critical?'ungünstig':'günstig'}, ${steepestText(rt)}${rt.deg>42?' (über 42° endet die Grafik)':''}`,
-  slabs:rt=>`SLABS: ${fmt(rt.rr,rt.rr<1?2:1)}× Durchschnittsrisiko, Stufe ${rt.dl}, Hangneigung (85 % im Umkreis von 40 m) ${Math.round(rt.msa)}°, ${rt.dce>=960?'tief in':rt.dce>=0?`${Math.round(rt.dce)} m in`:`${Math.round(-rt.dce)} m außerhalb`} der kritischen Höhe, kritische Expositionen ${Math.round(rt.aof*100)} %`,
+  slabs:rt=>`SLABS: ${fmt(rt.rr,rt.rr<1?2:1)}× Durchschnittsrisiko, Stufe ${rt.dl}, Hangneigung (85 % im Hangbereich) ${Math.round(rt.msa)}°, ${rt.dce>=960?'tief in':rt.dce>=0?`${Math.round(rt.dce)} m in`:`${Math.round(-rt.dce)} m außerhalb`} der kritischen Höhe, kritische Expositionen ${Math.round(rt.aof*100)} %`,
 };
 export const ratingText=rt=>rt.stop?'Stufe 5: Verzicht':rt.unknown?'Risiko unbekannt: Höhendaten fehlen in der Umgebung':RISK_TEXT[rt.method](rt);
 // null: no colour (SnowCard under 27°)
 const riskRGB=rt=>rt.stop?LAYERS.stop:!rt.cls?null:rt.method==='snowcard'?cardRGB(rt.value):rt.below?LAYERS.below:LAYERS.risk[rt.cls-1];
 // the risk methods (js/risk.js) at a point of the terrain
-export const grmAt=(b,la,lo,z,h,aspect)=>grm({bulletin:b,h,aspect,steepest:r=>steepestAt(la,lo,z,r)});
-export const snowcardAt=(b,la,lo,z,h,aspect)=>snowcard({bulletin:b,h,aspect,steepest:r=>steepestAt(la,lo,z,r)});
+export const grmAt=(b,la,lo,z,h,aspect)=>grm({bulletin:b,h,aspect,steepest:(r,whole)=>steepestAt(la,lo,z,r,whole)});
+export const snowcardAt=(b,la,lo,z,h,aspect)=>snowcard({bulletin:b,h,aspect,steepest:(r,whole)=>steepestAt(la,lo,z,r,whole)});
 export const slabsAt=(b,la,lo,z,h,aspect)=>slabs({bulletin:b,h,aspect,area:()=>slopeAreaAt(la,lo,z)});
 const RATE={grm:grmAt,snowcard:snowcardAt,slabs:slabsAt};
 
