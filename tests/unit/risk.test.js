@@ -159,6 +159,44 @@ test('the danger level can depend on elevation', () => {
   expect(levelAt(split, 2000)).toBe(3);
 });
 
+// Tyrol and Bavaria can name a lower level below (or above) the core zone. That level already is the reduction.
+describe('danger level split by elevation: the elevation is counted once only', () => {
+  const band = (level, elevation) => ({ mainValue: LEVEL[level], elevation });
+  const split = (below, above, problems = [ZONE]) => ({ dangerRatings: [band(below, { upperBound: '2000' }), band(above, { lowerBound: '2000' })], avalancheProblems: problems });
+  const all = (b, place, deg) => [grm({ bulletin: b, ...place, steepest: flat(deg) }), snowcard({ bulletin: b, ...place, steepest: flat(deg) }), slabs({ bulletin: b, ...place, area: area(deg, place.aspect) })];
+
+  test('GRM: the level given for this elevation is not lowered again', () => {
+    const level = (b, place) => all(b, place, 30)[0].level;
+    expect(level(split(3, 4), TOO_LOW)).toBe(3);
+    expect(level(split(2, 4), TOO_LOW)).toBe(2);
+    expect(level(split(3, 4), OTHER_ASPECT)).toBe(3); // in the band of level 4, other aspect: one lower as before
+    expect(level(bulletin(4), TOO_LOW)).toBe(3);      // one level for all elevations: as before
+  });
+  test('SnowCard: the unfavourable table for the lower level', () => {
+    expect(all(split(3, 4), TOO_LOW, 32)[1]).toEqual(rateCard(3, 32));
+    expect(all(split(3, 4), OTHER_ASPECT, 32)[1]).toEqual(rateCard(4, 32, OTHER_ASPECT));
+  });
+  test('SLABS: level of the core zone and distance to it, as with a single level', () => {
+    for (const h of [1000, 1742, 1999, 2000, 2500]) for (const aspect of [0, 180]) {
+      expect(all(split(3, 4), { h, aspect }, 30)[2].rr, `${h} m`).toBeCloseTo(rateSlabs(4, 30, { h, aspect }).rr, 9);
+    }
+    expect(all(split(3, 4), TOO_LOW, 30)[2]).toMatchObject({ dl: 4, dce: -100 });
+  });
+  test('SLABS: higher level below (wet snow in spring)', () => {
+    const wet = { problemType: 'wet_snow', aspects: ['S'], elevation: { upperBound: '2000' } };
+    expect(all(split(3, 2, [wet]), { h: 2100, aspect: 180 }, 30)[2]).toMatchObject({ dl: 3, dce: -100 });
+  });
+  test('SLABS: a problem without elevations takes them from the levels; the level given for a place still counts', () => {
+    const b = split(3, 4, [{ ...ZONE, elevation: undefined }]);
+    expect(all(b, { h: 1950, aspect: 0 }, 30)[2]).toMatchObject({ dl: 4, dce: -50 });
+    expect(all(b, { h: 1000, aspect: 0 }, 30)[2]).toMatchObject({ dl: 3, dce: Infinity });
+  });
+  test('level 5 above: not calculated there, level 4 at the distance below', () => {
+    expect(all(split(3, 5), CRITICAL, 30).map(r => r.stop)).toEqual([true, true, true]);
+    expect(all(split(3, 5), TOO_LOW, 30)[2]).toMatchObject({ dl: 4, dce: -100 });
+  });
+});
+
 describe('slope of a terrain tile', () => {
   const KEY = [14, 8667, 5744], MIDDLE = 128 * 256 + 128, MPP = 40075016 * Math.cos(47.24 * Math.PI / 180) / (256 * 2 ** 14);
   const only = tile => (z, x, y) => x === KEY[1] && y === KEY[2] ? tile : undefined;

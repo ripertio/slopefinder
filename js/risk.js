@@ -14,6 +14,9 @@ export function levelAt(b,h){ // rating that applies at this elevation; several 
   const fit=r.filter(x=>{ const lo=bound(x.elevation?.lowerBound,'lower'), hi=bound(x.elevation?.upperBound,'upper'); return (lo===null||h>=lo)&&(hi===null||h<hi); });
   return Math.max(...(fit.length?fit:r).map(x=>LEVELS[x.mainValue][0]));
 }
+// The bulletin gives a lower level for this elevation than elsewhere (common in Tyrol and Bavaria): that is already the
+// reduction for being outside the core zone, so the methods must not reduce again
+const levelLowered=(b,h)=>levelAt(b,h)<Math.max(...ratings(b).map(r=>LEVELS[r.mainValue][0]));
 function coreProblems(b){
   let ps=(b.avalancheProblems||[]).filter(p=>!['no_distinct_avalanche_problem','favourable_situation'].includes(p.problemType));
   const noGlide=ps.filter(p=>p.problemType!=='gliding_snow'); if(noGlide.length) ps=noGlide;
@@ -31,6 +34,11 @@ function depth(p,h){
   const lo=bound(p.elevation?.lowerBound,'lower'), hi=bound(p.elevation?.upperBound,'upper');
   return Math.min(lo===null?Infinity:h-lo, hi===null?Infinity:hi-h);
 }
+// do the elevations of a problem and of a danger level have a part in common?
+function overlap(p,r){
+  const lo=x=>bound(x.elevation?.lowerBound,'lower')??-Infinity, hi=x=>bound(x.elevation?.upperBound,'upper')??Infinity;
+  return Math.max(lo(p),lo(r))<Math.min(hi(p),hi(r));
+}
 // aspect and elevation inside the core zone of the same problem; without a core zone everything is critical
 function isCritical(b,h,aspect){
   const zone=coreZone(b), a=aspectName(aspect);
@@ -43,7 +51,7 @@ const STOP=5;
 const checked=(r,gap)=>gap&&r.cls<=1?{...r,cls:0,unknown:true}:r;
 
 // ---- GRM, Graphical Reduction Method (SLF) ----
-// Outside the core zone one level lower. Limits: the line for less experienced people in the SLF graphic (40/35/30°),
+// Outside the core zone one level lower, unless the bulletin itself gives a lower level there. Limits: the line for less experienced people in the SLF graphic (40/35/30°),
 // continued to 25° at level 4; high risk from 5° above it.
 // Search area: a circle. PAUSED (user, 26 Dec 2026): at level 3 the whole slope up to the next ridge instead of 70 m.
 // To switch it on: WHOLE_SLOPE=3 and 150 instead of 70 in GRM_RADIUS and CARD_RADIUS (own limit, the sources give none)
@@ -54,14 +62,15 @@ export function grm({bulletin,h,aspect,steepest}){
   const given=levelAt(bulletin,h);
   if(!given) return null;
   if(given===STOP) return {stop:true,level:given};
-  const critical=isCritical(bulletin,h,aspect), level=critical?given:Math.max(1,given-1), r=GRM_RADIUS[level], whole=level===WHOLE_SLOPE;
+  const critical=isCritical(bulletin,h,aspect), level=critical||levelLowered(bulletin,h)?given:Math.max(1,given-1), r=GRM_RADIUS[level], whole=level===WHOLE_SLOPE;
   const {deg,gap}=steepest(r,whole), limit=45-5*level;
   return checked({method:'grm',cls:deg>=limit+5?3:deg>=limit?2:1,level,given,critical,r,whole,deg,limit},gap);
 }
 
 // ---- SnowCard (DAV) ----
 // Own implementation: start of yellow, orange and red in degrees, read from the two graphics at the middle of each level.
-// null: not reached before the graphic ends at 42°. No level is subtracted, the two tables make the difference.
+// null: not reached before the graphic ends at 42°. No level is subtracted, the two tables make the difference;
+// where the bulletin itself gives a lower level, the critical table applies.
 const CARD={
   critical:[null,[34,38.5,null],[32.5,35,39],[30,31.5,34],[27,28,30]],
   other:[null,[null,null,null],[38,null,null],[32,37,41],[27.5,29,31]]};
@@ -77,7 +86,7 @@ export function snowcard({bulletin,h,aspect,steepest}){
   const level=levelAt(bulletin,h);
   if(!level) return null;
   if(level===STOP) return {stop:true,level};
-  const critical=isCritical(bulletin,h,aspect), r=CARD_RADIUS[level], whole=level===WHOLE_SLOPE, {deg,gap}=steepest(r,whole);
+  const critical=isCritical(bulletin,h,aspect)||levelLowered(bulletin,h), r=CARD_RADIUS[level], whole=level===WHOLE_SLOPE, {deg,gap}=steepest(r,whole);
   const value=cardValue(CARD[critical?'critical':'other'][level],deg);
   // cls: 0 grey (under 27°), 1 green, 2 yellow, 3 orange, 4 red
   return checked({method:'snowcard',cls:deg>=CARD_MIN?1+Math.floor(value):0,value,level,critical,r,whole,deg},gap);
@@ -122,15 +131,19 @@ export function slabs({bulletin,h,aspect,area}){
   const {msa,sectors,gap}=area(), cells=sectors.reduce((a,b)=>a+b,0), own=NAMES.indexOf(aspectName(aspect));
   // AOF: share of the cells over 25° that face a critical aspect; no such cell: the aspect of the point
   const share=p=>!p.aspects?.length?1:cells?NAMES.reduce((sum,n,i)=>sum+(p.aspects.includes(n)?sectors[i]:0),0)/cells:+p.aspects.includes(NAMES[own]);
-  let best=0, dce=Infinity, aof=1;
-  if(!zone.length) best=elevationFactor(Infinity)*RR_AOF; // a level but no core zone: everything counts as inside
-  for(const p of zone){ // several problems: the most critical one
-    const d=depth(p,h), f=share(p), v=elevationFactor(d)*RR_AOF**f;
-    if(v>best){ best=v; dce=d; aof=f; }
+  // The danger level is valid in the core zone, DCE is the reduction outside (paper, 2.2). With a second level for the other
+  // elevations the level of the core zone and the distance to it count, not the lower level and the distance.
+  let best={v:0};
+  const consider=(level,d,f)=>{ const v=RR_DL**(level-1)*elevationFactor(d)*RR_AOF**f; if(v>best.v) best={v,dl:level,dce:d,aof:f}; };
+  if(!zone.length) consider(dl,Infinity,1); // a level but no core zone: everything counts as inside
+  for(const p of zone){ // the most critical problem and level
+    const f=share(p), d=depth(p,h);
+    consider(dl,d,f);
+    for(const r of ratings(bulletin)) if(overlap(p,r)) consider(Math.min(STOP-1,LEVELS[r.mainValue][0]),Math.min(d,depth(r,h)),f); // level 5 is not in the model
   }
-  const rr=slopeFactor(msa)*RR_DL**(dl-1)*best/AVERAGE, risk=1+Math.log(rr/ELEVATED)/Math.log(HIGH/ELEVATED);
+  const rr=slopeFactor(msa)*best.v/AVERAGE, risk=1+Math.log(rr/ELEVATED)/Math.log(HIGH/ELEVATED);
   // risk on a log scale: 1 = elevated, 2 = high; below 0 (RR < 0.94) the risk is below average: lighter green
-  return checked({method:'slabs',cls:risk>=2?3:risk>=1?2:1,below:risk<0,risk:Math.min(3,risk),rr,dl,msa,dce,aof},gap);
+  return checked({method:'slabs',cls:risk>=2?3:risk>=1?2:1,below:risk<0,risk:Math.min(3,risk),rr,dl:best.dl,msa,dce:best.dce,aof:best.aof},gap);
 }
 
 // ---- slopes around a point, for a whole terrain tile ----
