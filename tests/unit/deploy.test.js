@@ -68,3 +68,15 @@ test.each([['--tiles'], []])('the tile manifest is copied after all tiles, old t
   expect(copies[1]).toContain('--delete');
   expect(copies[1]).not.toContain('--exclude');
 });
+
+test('an imprint that still has placeholders does not go live', () => {
+  program('gh', 'echo "completed success"');
+  writeFileSync(join(dir, 'info.html'), '<p>Richard Weber</p>');
+  const r = deploy();
+  expect(r.status).toBe(1);
+  expect(r.stderr).toMatch(/info\.html.*\[\[/);
+  expect(r.server).toBe('');
+  expect(deploy('--tiles').status).toBe(0); // data only
+  writeFileSync(join(dir, 'info.html'), '<p>Name</p>');
+  expect(deploy().status).toBe(0);
+});

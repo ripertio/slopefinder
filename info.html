@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="de" class="page">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Über Slopefinder</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#F7F7F7">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- Long info page. The core facts are on the info sheet in index.html. [[...]] = still to be filled in, scripts/deploy.sh refuses until then.
+     Keep the privacy notice in step with deploy/headers.inc (servers), deploy/nginx.conf (log) and what the app stores. -->
+<a class="back" href="./">‹ Zum Panorama</a>
+<h1>Slopefinder</h1>
+<p class="lead">Das Bergpanorama von deinem Standpunkt aus, mit eingefärbten Steilhängen und dem Lagebericht der Region.</p>
+<div class="warn">
+  <p><strong>Slopefinder ersetzt weder den Lagebericht noch die eigene Beurteilung im Gelände.</strong></p>
+  <p>Geprüft ist nur die Berechnung der Hangneigung, alles andere ist experimentell. Hänge können steiler sein als dargestellt. Nicht eingefärbt oder grün heißt nicht sicher.</p>
+  <p><strong>Nutzung auf eigene Verantwortung.</strong></p>
+</div>
+<nav aria-label="Inhalt">
+  <a href="#zweck">Zweck</a><a href="#nicht">Was es nicht ist</a><a href="#technik">Technik</a><a href="#methoden">Methoden</a><a href="#grenzen">Risiken und Grenzen</a><a href="#ausblick">Ausblick</a><a href="#quellen">Quellen</a><a href="#impressum">Impressum</a><a href="#datenschutz">Datenschutz</a>
+</nav>
+
+<section id="zweck">
+<h2>Wozu Slopefinder da ist</h2>
+<p>Das Schwierige an Reduktionsmethoden ist das Gelände. Das Skitourenguru-Wiki beschreibt es für die Grafische Reduktionsmethode (GRM) so:</p>
+<blockquote>„Wo sind auf meiner Route heikle Stellen, die ich mit der GRM untersuchen sollte? Wo beginnt/endet mein Hang? Wo ist die steilste Stelle im Hang? Wie steil ist es dort genau? Wenn zehn Leute die GRM anwenden kommen vermutlich zehn ziemlich unterschiedliche Resultate heraus.“<footer>Quelle: <a href="https://wiki.skitourenguru.com/de/articles/a0004.html" target="_blank" rel="noopener">Skitourenguru-Wiki zur Grafischen Reduktionsmethode (GRM)</a></footer></blockquote>
+<p>Hier setzt Slopefinder an. Es misst die Neigung aus Höhendaten, sucht die steilste Stelle im Umkreis und zeigt beides dort, wo du hinschaust: im Blick auf den Berg. Gleiche Daten ergeben für alle das gleiche Bild. Wo ein Hang beginnt und endet, kann es nur annähern. Die Beurteilung bleibt bei dir.</p>
+<p>Slopefinder richtet sich an erfahrene Tourengeher, die Lagebericht und Reduktionsmethoden schon kennen.</p>
+<dl>
+  <dt>Hangneigung im Panorama</dt><dd>Hänge ab 30° sind in vier Stufen eingefärbt, dazu Gipfelnamen und Höhenlinien.</dd>
+  <dt>Lagebericht in der Ansicht</dt><dd>Du siehst Gefahrenstufe, Probleme und Gültigkeit. Ein abgelaufener Bericht wird als abgelaufen gemeldet.</dd>
+  <dt>Drei Risiko-Ebenen</dt><dd>GRM, SnowCard und SLABS lassen sich am selben Hang vergleichen. Alle drei sind experimentell.</dd>
+  <dt>Offline-Felder</dt><dd>Gespeicherte Felder funktionieren auch ohne Netz.</dd>
+  <dt>GPX-Track</dt><dd>Deine geplante Linie erscheint im Gelände. Die Datei bleibt auf deinem Gerät.</dd>
+</dl>
+</section>
+
+<section id="nicht">
+<h2>Was Slopefinder nicht ist</h2>
+<ul>
+  <li><strong>Keine Tourenempfehlung:</strong> Es bewertet keine Routen, auch nicht deinen GPX-Track.</li>
+  <li><strong>Keine Navigation:</strong> Es führt dich nicht und zeichnet nichts auf.</li>
+  <li><strong>Kein eigener Lagebericht:</strong> Gefahrenstufe und Probleme kommen von den Lawinenwarndiensten.</li>
+  <li><strong>Keine Nutzerkonten:</strong> Es gibt nichts anzulegen und nichts zu synchronisieren.</li>
+</ul>
+</section>
+
+<section id="technik">
+<h2>So funktioniert es</h2>
+<p>Dein Gerät lädt Höhendaten und Lagebericht und berechnet das Panorama selbst, bis 25 km Entfernung. Der Server liefert nur Dateien.</p>
+<p>Feine Höhendaten (aus 10 bis 20 m) gibt es vom Bodensee bis Davos und von St. Gallen bis Reutte. Außerhalb sind sie gröber, und Hänge wirken dadurch flacher. Wo Höhendaten fehlen, ist das Bild schraffiert.</p>
+<p>Der Lagebericht gilt für die Region deines Standpunkts und wird auf das ganze Panorama angewendet, auch jenseits der Regionsgrenze. Eine neue Fassung während der Gültigkeit lädt die App erst beim nächsten Start oder an einem neuen Standpunkt.</p>
+<p>Beim Drehen mit dem Handy weicht der Kompass leicht um mehrere Grad ab, neben Metall, Magneten oder dem LVS-Gerät auch mehr. Vergleiche mit einem bekannten Gipfel und schieb das Bild mit dem Finger zurecht. Die Abweichung zwischen magnetischem und geografischem Norden ist eingerechnet (World Magnetic Model 2025, für den Alpenraum angenähert).</p>
+</section>
+
+<section id="methoden">
+<h2>Die Risiko-Ebenen im Detail</h2>
+<p>Alle drei sind eigene Umsetzungen. Sie rechnen für jede Stelle im Bild statt für eine Route und können sich widersprechen. Im Zweifel zählt die strengere.</p>
+<ul>
+  <li>„Kritisch“ heißt: Exposition und Höhe liegen in der Kernzone desselben Lawinenproblems. Nennt der Bericht keine Kernzone, gilt bei GRM und SnowCard alles als kritisch.</li>
+  <li>Unterscheidet der Bericht die Gefahrenstufe nach Höhe, zählt die Höhe nur einmal, also nicht zusätzlich als Abschlag.</li>
+  <li>Steht „Waldgrenze“ im Bericht, rechnet die App mit 1600 m als Untergrenze und 1900 m als Obergrenze.</li>
+  <li>Ohne gültigen Lagebericht färben die Ebenen alle Steilhänge ein. Bei Stufe 5 rechnen sie nicht und zeigen „Verzicht“.</li>
+  <li>Zwischenstufen (etwa 3+), Wald und spontane Lawinen sind nicht berücksichtigt.</li>
+</ul>
+<h3>GRM</h3>
+<p>Grafische Reduktionsmethode, beschrieben im <a href="https://wiki.skitourenguru.com/de/articles/a0004.html" target="_blank" rel="noopener">Skitourenguru-Wiki</a>. Außerhalb der Kernzone gilt eine Stufe weniger. Es zählt die steilste Stelle (etwa 20 × 20 m) im Umkreis von 20 m bei Stufe 1 und 2, 70 m bei Stufe 3 und 100 m bei Stufe 4. Erhöht ist das Risiko ab 40, 35, 30 und 25° bei Stufe 1 bis 4, hoch ab 5° darüber.</p>
+<h3>SnowCard</h3>
+<p>Nach dem <a href="https://www.alpenverein.de/artikel/3-fragen-zum-risikocheck-mit-der-snowcard_72eba809-63ae-4d59-94fa-e364d970bc38" target="_blank" rel="noopener">Risikocheck des Deutschen Alpenvereins</a>, kein Angebot des DAV. Die Grenzwerte sind aus den Grafiken „günstig“ und „ungünstig“ abgelesen. Unter 27° bewertet sie nicht, auch wenn GRM oder SLABS dort schon erhöhtes Risiko zeigen. Über 42° endet die Grafik, dort bleibt die erreichte Farbe, mindestens Gelb.</p>
+<p>Der Umkreis ist 20, 40, 70 und 100 m bei Stufe 1 bis 4. Das ist milder als das Original: Der DAV verlangt ab Stufe 3 den ganzen Hang mit Auslauf, bei Stufe 4 auch Gegenhänge.</p>
+<h3>SLABS</h3>
+<p>Modell aus Degraeuwe, Schmudlach, Winkler und Köhler (2024): <a href="https://doi.org/10.1016/j.coldregions.2024.104169" target="_blank" rel="noopener">SLABS: An improved probabilistic method to assess the avalanche risk on backcountry ski tours</a>, Cold Regions Science and Technology 221, 104169, CC BY 4.0. Die Kurven sind aus Tabelle 1 und Abbildung 2 nachgebildet. Erhöht heißt ab dem 2,52-fachen, hoch ab dem 6,73-fachen Durchschnittsrisiko.</p>
+<ul>
+  <li>Bis 4 km Entfernung mit feinen Höhendaten zählt der Hangbereich, vor allem hangaufwärts, bis zur nächsten Geländekante. Der Schwellenwert dafür ist aus Abbildungen der Arbeit abgeleitet. Sonst zählt ein Quadrat von 70 m.</li>
+  <li>Der Anteil kritischer Expositionen ist nach Fläche gerechnet statt nach Winkelbereich.</li>
+  <li>Bei Stufe 1 ohne Kernzone gelten West über Nord bis Südost oberhalb von 2000 m als kritisch.</li>
+  <li>Das Modell beruht auf Schweizer Unfällen und Lageberichten bis Stufe 4. Es ist nicht das Verfahren auf skitourenguru.ch, das Routen bewertet und weitere Anpassungen enthält.</li>
+</ul>
+</section>
+
+<section id="grenzen">
+<h2>Risiken und Grenzen</h2>
+<ul>
+  <li><strong>Falsche Sicherheit ist die größte Gefahr.</strong> Eine grüne Fläche ist ein Rechenergebnis mit vereinfachten Daten, keine Freigabe.</li>
+  <li><strong>Nicht berücksichtigt:</strong> Auslaufzonen, lokaler Triebschnee, Schneedeckenaufbau und Wald. Auch unter flachem Gelände oder neben einem eingefärbten Hang kann dich eine Lawine erreichen.</li>
+  <li><strong>Lagebericht nur für Bayern, Tirol und Vorarlberg.</strong> In der Schweiz und in Liechtenstein färben die Risiko-Ebenen deshalb alle Steilhänge ein. Lies immer den vollständigen Bericht: Sein Text kann Gefahren nennen, die in der Problemliste fehlen.</li>
+  <li><strong>Das Gelände ändert sich.</strong> Höhendaten können Jahre alt sein.</li>
+  <li><strong>Eine Person betreibt Slopefinder nebenbei.</strong> Es kann ausfallen oder Fehler enthalten. Verlass dich unterwegs nicht allein darauf.</li>
+</ul>
+</section>
+
+<section id="ausblick">
+<h2>Was geplant ist</h2>
+<ul>
+  <li>die Risiko-Methoden validieren</li>
+  <li>Schweizer Lagebericht</li>
+  <li>mehrere GPX-Tracks</li>
+  <li>feine Höhendaten für mehr Gebiet</li>
+</ul>
+<p>Termine gibt es nicht. Fehler und Vorschläge gern an <a href="mailto:slopefinder@sillybytes.de">slopefinder@sillybytes.de</a>.</p>
+</section>
+
+<section id="quellen">
+<h2>Quellen und Lizenzen</h2>
+<dl>
+  <dt>Gelände im eigenen Gebiet</dt><dd><a href="https://sonny.4lima.de/" target="_blank" rel="noopener">Digital LiDAR-Terrain Models of Europe von Sonny</a>, <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a>, in Kacheln umgerechnet</dd>
+  <dt>Gelände außerhalb</dt><dd>Mapzen Terrain Tiles, bereitgestellt über AWS. Darin unter anderem: offene Daten Österreichs (DGM Österreich), EU-DEM (Copernicus-Daten der Europäischen Union), SRTM und GMTED2010 (U.S. Geological Survey), ETOPO1 (NOAA). <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Vollständige Liste</a></dd>
+  <dt>Lageberichte</dt><dd>Lawinenwarndienste <a href="https://lawinen.report/" target="_blank" rel="noopener">Tirol</a> (CC BY 4.0), <a href="https://lawinenwarndienst.bayern.de/" target="_blank" rel="noopener">Bayern</a> und <a href="https://warnung.vorarlberg.at/" target="_blank" rel="noopener">Vorarlberg</a></dd>
+  <dt>Regionen und Problemsymbole</dt><dd>Regionsgrenzen: <a href="https://regions.avalanches.org/" target="_blank" rel="noopener">EAWS</a> (CC0). Symbole: © <a href="https://www.avalanches.org/downloads/" target="_blank" rel="noopener">EAWS</a>, zwei davon im Ausschnitt angepasst</dd>
+  <dt>Gipfelnamen</dt><dd>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a>, ODbL</dd>
+  <dt>Karte</dt><dd>Kartendaten: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a>, SRTM. Darstellung: © <a href="https://opentopomap.org/" target="_blank" rel="noopener">OpenTopoMap</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/deed.de" target="_blank" rel="noopener">CC BY-SA 3.0</a>)</dd>
+</dl>
+</section>
+
+<section id="impressum">
+<h2>Impressum</h2>
+<p>Angaben nach § 5 DDG</p>
+<address>Richard Weber<br>Mariabergerstr. 83<br>87439 Kempten</address>
+<p>E-Mail: <a href="mailto:slopefinder@sillybytes.de">slopefinder@sillybytes.de</a></p>
+<p>Verantwortlich nach § 18 Abs. 2 MStV: Richard Weber, Anschrift wie oben</p>
+<p>Slopefinder ist ein privates Projekt.</p>
+</section>
+
+<section id="datenschutz">
+<h2>Datenschutz</h2>
+<p>Kurz: keine Konten, keine Werbung, kein Tracking, keine Cookies. Standort, Bewegungssensoren und GPX-Dateien wertet nur dein Gerät aus. Beim Laden von Daten erfahren aber mehrere Server deine IP-Adresse und teils, welche Gegend du ansiehst.</p>
+<h3>Verantwortlich</h3>
+<p>Richard Weber, Anschrift und E-Mail wie im Impressum.</p>
+<h3>Aufruf der Seite</h3>
+<p>Der Server braucht deine IP-Adresse, um dir die Dateien zu schicken. Er steht beim Betreiber. Erfolgreiche Aufrufe protokolliert er nicht. Bei fehlgeschlagenen Aufrufen speichert er IP-Adresse, Zeit, Adresse der angefragten Datei, Fehlercode und Browserkennung, etwa 14 Tage lang.</p>
+<p>Aus diesen Einträgen erkennt das Schutzprogramm CrowdSec Angriffe und sperrt auffällige Adressen zeitweise. Adressen erkannter Angreifer meldet es an <a href="https://www.crowdsec.net/privacy-policy" target="_blank" rel="noopener">CrowdSec</a> (Frankreich). Grundlage ist das berechtigte Interesse an einem sicheren Betrieb (Art. 6 Abs. 1 Buchst. f DSGVO).</p>
+<h3>Daten von anderen Servern</h3>
+<p>Diese Daten holt dein Gerät direkt beim Anbieter. Er erhält dabei deine IP-Adresse, die Browserkennung, die Adresse von Slopefinder und die angefragte Datei. Für die weitere Verarbeitung ist er selbst verantwortlich.</p>
+<dl>
+  <dt>static.avalanche.report</dt><dd>Lageberichte. Die Anfrage nennt das Bundesland deines Standpunkts.</dd>
+  <dt>regions.avalanches.org</dt><dd>Grenzen der Warnregionen.</dd>
+  <dt>s3.amazonaws.com (Amazon Web Services, USA)</dt><dd>Höhendaten außerhalb des eigenen Gebiets. Die Nummern der Kacheln verraten ungefähr, welche Gegend du ansiehst. Deine IP-Adresse gelangt dabei in die USA.</dd>
+  <dt>overpass-api.de</dt><dd>Gipfelnamen außerhalb der eigenen Liste. Die Anfrage enthält die Koordinaten des Standpunkts.</dd>
+  <dt>tile.opentopomap.org</dt><dd>Kartenbilder, nur wenn du die Karte öffnest oder Offline-Felder speicherst. Die Anfrage nennt den Kartenausschnitt.</dd>
+</dl>
+<p>Grundlage ist das berechtigte Interesse, dir das aufgerufene Panorama zu zeigen (Art. 6 Abs. 1 Buchst. f DSGVO).</p>
+<h3>Standort und Sensoren</h3>
+<p>Beides nutzt die App erst, wenn du die Taste dafür antippst und dein Browser es erlaubt. Dein Gerät schickt den Standort nicht an den Betreiber. Stellst du das Panorama dorthin, lädt es aber die Daten für diese Gegend, wie oben beschrieben. Die Erlaubnis kannst du im Browser jederzeit zurücknehmen.</p>
+<h3>Was auf deinem Gerät gespeichert wird</h3>
+<p>Einstellungen, ob du die Hinweise gesehen hast, Lageberichte, Gipfelnamen, Höhendaten, Kartenbilder, Offline-Felder und dein GPX-Track. Das ist nötig, damit die App deine Auswahl behält und ohne Netz funktioniert (§ 25 Abs. 2 Nr. 2 TDDDG). Der Betreiber kann nicht darauf zugreifen.</p>
+<p>Den Track entfernst du auf der Karte, Offline-Daten in den Einstellungen. Alles zusammen löschst du in deinem Browser über die Website-Daten.</p>
+<h3>E-Mail</h3>
+<p>Schreibst du eine E-Mail, werden deine Angaben nur verwendet, um sie zu beantworten, und gelöscht, wenn sie dafür nicht mehr gebraucht werden (Art. 6 Abs. 1 Buchst. f DSGVO).</p>
+<h3>Deine Rechte</h3>
+<p>Du kannst Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung und Datenübertragbarkeit verlangen, soweit die Voraussetzungen der DSGVO vorliegen. <strong>Einer Verarbeitung aus berechtigtem Interesse kannst du aus Gründen, die sich aus deiner besonderen Situation ergeben, widersprechen.</strong> Eine E-Mail genügt. Du kannst dich außerdem bei einer Datenschutz-Aufsichtsbehörde beschweren.</p>
+<p>Du musst keine Daten angeben. Ohne die technisch nötigen Anfragen funktioniert die App aber nicht. Automatisierte Entscheidungen über dich gibt es bis auf die Sperre auffälliger Adressen nicht.</p>
+<p class="stand">Stand: 26. Dezember 2026</p>
+</section>
+<a class="back" href="./">‹ Zum Panorama</a>
+<script>
+// from the app: go back to it instead of loading it again, so the viewpoint and the view stay
+if(document.referrer&&new URL(document.referrer).origin===location.origin&&!new URL(document.referrer).pathname.endsWith('/info.html'))
+  for(const a of document.querySelectorAll('.back')) a.onclick=e=>{ e.preventDefault(); history.back(); };
+// jumps within the page leave no entry in the history, so one step back is always the app
+for(const a of document.querySelectorAll('nav a')) a.onclick=e=>{ e.preventDefault(); location.replace(a.hash); };
+</script>
+</body>
+</html>

@@ -200,29 +200,22 @@ function drawTrack(s,left,span){
 }
 
 // Peak names from OpenStreetMap. Inside the tile area they come with the tiles (tiles/peaks.json),
-// because the public Overpass servers are often overloaded. Elsewhere Overpass is asked (two servers);
+// because the public Overpass server is often overloaded. Elsewhere Overpass is asked;
 // every answer is kept locally for offline use.
 let localPeaks=null; // tiles/peaks.json from scripts/build_peaks.py
 export async function loadLocalPeaks(){
   try{ const r=await fetch('tiles/peaks.json'); if(r.ok) localPeaks=await r.json(); }
   catch(e){ console.warn('no local peak list',e); }
 }
-const OVERPASS=['https://overpass-api.de/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 export async function fetchPeaks(lat,lon,radius){
   const q=`[out:json][timeout:25];node[natural=peak][name](around:${Math.round(radius)},${lat},${lon});out;`;
-  let last;
-  for(const url of OVERPASS){
-    try{
-      // busy servers can hold a request for minutes: give up after 20 s
-      const res=await fetch(url,{method:'POST',body:new URLSearchParams({data:q}),signal:AbortSignal.timeout(20000)});
-      if(!res.ok) throw new Error('Overpass '+res.status);
-      const elements=(await res.json()).elements, store=load('peaks')||{};
-      for(const n of elements) store[n.id]=[n.tags.name,n.lat,n.lon,parseFloat(n.tags.ele)||0];
-      save('peaks',store);
-      return elements;
-    }catch(e){ last=e; }
-  }
-  throw last;
+  // a busy server can hold a request for minutes: give up after 20 s
+  const res=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:q}),signal:AbortSignal.timeout(20000)});
+  if(!res.ok) throw new Error('Overpass '+res.status);
+  const elements=(await res.json()).elements, store=load('peaks')||{};
+  for(const n of elements) store[n.id]=[n.tags.name,n.lat,n.lon,parseFloat(n.tags.ele)||0];
+  save('peaks',store);
+  return elements;
 }
 function peaksNear(list,lat,lon,radius){
   return list.map(([name,la,lo,ele])=>({lat:la,lon:lo,tags:{name,ele:ele||''}}))

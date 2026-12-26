@@ -33,6 +33,11 @@ if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
   echo "HEAD is not origin/main: push (or pull) first." >&2; exit 1
 fi
 
+# no public page with an unfinished imprint
+if grep -qs '\[\[' info.html; then
+  echo "info.html still has [[placeholders]]: fill in name and address first." >&2; exit 1
+fi
+
 # only what passed the tests on GitHub (.github/workflows/tests.yml) goes live
 sha=$(git rev-parse HEAD)
 run=$(gh run list --workflow tests.yml --branch main --commit "$sha" --limit 1 \

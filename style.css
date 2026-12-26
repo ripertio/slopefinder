@@ -174,3 +174,26 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
   dialog.sheet{margin:var(--safe-t) var(--safe-r) auto auto;width:min(420px,calc(100% - var(--safe-l) - var(--safe-r) - 262px - var(--gap)));
     max-height:calc(100dvh - var(--safe-t) - var(--free-bottom) - var(--gap))}
 }
+
+/* info.html: a normal page that scrolls */
+.about .more{display:flex;flex-wrap:wrap;gap:4px 18px;margin:14px 0}
+html.page,.page body{height:auto;overflow:visible}
+.page{scroll-padding-top:16px}
+.page body{max-width:720px;margin:0 auto;padding:var(--safe-t) var(--safe-r) max(40px,var(--safe-b)) var(--safe-l);font-size:16px;line-height:1.55;overflow-wrap:break-word}
+.page h1{margin:8px 0 0;font-size:34px;line-height:1.1}
+.page h2{margin:44px 0 10px;font-size:24px;line-height:1.2}
+.page h3{margin:22px 0 6px;font-size:17px;line-height:1.3}
+.page p{margin:0 0 12px}
+.page .lead{margin:10px 0 18px;font-size:18px}
+.page a{color:#1F5FA8}
+.page .warn{padding:14px 16px;font-size:16px}
+.page .warn p:last-child{margin:0}
+.page nav{display:flex;flex-wrap:wrap;gap:0 18px;margin-top:16px}
+.page nav a,.page .back{display:inline-block;padding:10px 0}
+.page ul{margin:0 0 12px;padding-left:20px}
+.page li{margin-bottom:8px}
+.page dt{font-weight:600}
+.page dd{margin:0 0 12px}
+.page blockquote{margin:0 0 14px;font-size:18px}
+.page blockquote footer,.page .stand{margin-top:6px;font-size:14px;color:var(--ink2)}
+.page address{margin:0 0 12px;font-style:normal}

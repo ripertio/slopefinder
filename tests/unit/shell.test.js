@@ -6,12 +6,13 @@ const modules = readdirSync(url('js')).map(name => `js/${name}`);
 
 // A file missing in one of these places works locally but breaks the app offline or on the server.
 test('style.css and all modules are shipped: offline shell, Docker image, no stale cache', () => {
-  for (const file of ['style.css', ...modules]) expect(read('sw.js')).toContain(`'${file}'`);
-  expect(read('Dockerfile')).toMatch(/^COPY index\.html style\.css .*\/usr\/share\/nginx\/html\/$/m);
+  for (const file of ['info.html', 'style.css', ...modules]) expect(read('sw.js')).toContain(`'${file}'`);
+  expect(read('Dockerfile')).toMatch(/^COPY index\.html info\.html style\.css .*\/usr\/share\/nginx\/html\/$/m);
   expect(read('Dockerfile')).toMatch(/^COPY js \/usr\/share\/nginx\/html\/js$/m);
   expect(read('.dockerignore')).toMatch(/^!style\.css$/m);
+  expect(read('.dockerignore')).toMatch(/^!info\.html$/m);
   expect(read('.dockerignore')).toMatch(/^!js\/\n!js\/\*\*$/m);
-  expect(read('deploy/nginx.conf')).toContain('location ~ ^/(index\\.html|style\\.css|sw\\.js|js/.+\\.js)$');
+  expect(read('deploy/nginx.conf')).toContain('location ~ ^/(index\\.html|info\\.html|style\\.css|sw\\.js|js/.+\\.js)$');
 });
 
 test('the offline shell lists only files that exist', () => {
