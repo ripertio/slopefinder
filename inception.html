@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Slopefinder Inception</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#F7F7F7">
+<style>
+:root{color-scheme:light;--bg:#F7F7F7;--ink:#161616;--ink2:#555;--card:#fff;--line:#D6D6D6;--link:#1F5FA8;
+--warn:#FFF1C9;--far:#E4E4E4;--mid:#CFCFCF;--near:#F3F3F3;--shade:#B4B4B4;--ridge:#0B0B0B}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+header,nav,section{padding-inline:max(5vw,16px)}
+header>*,nav>*,section>*{max-width:1080px;margin-inline:auto}
+header{padding-top:clamp(24px,4vw,48px)}
+h1{font-size:clamp(34px,6vw,52px);line-height:1.05;margin-block:0;letter-spacing:-.02em}
+h2{font-size:clamp(23px,3.4vw,32px);line-height:1.2;margin-block:0 14px;letter-spacing:-.01em;text-wrap:balance}
+h3{font-size:17px;line-height:1.3;margin:0 0 6px}
+p{margin-block:0 12px}section>p{max-width:1080px}p>span{display:block;max-width:68ch}
+a{color:var(--link)}
+.lead{font-size:clamp(17px,2.2vw,20px);margin-top:12px}
+.q,.small{font-size:14px;color:var(--ink2)}
+.q{margin-bottom:4px}
+svg{display:block;width:100%;height:auto}
+.pic{margin-top:8px;overflow:hidden}
+.pic svg{width:100%;min-width:760px;margin-left:50%;transform:translateX(-50%)}
+@media(max-width:600px){.pic svg{margin-left:-108px;transform:none}}
+nav{position:sticky;top:0;background:var(--bg);border-block:1px solid var(--line);z-index:1}
+.scroll{overflow-x:auto;display:flex;gap:20px}
+.scroll a{flex:none;padding:12px 0;text-decoration:none;color:var(--ink);font-size:15px}
+.scroll a:hover{text-decoration:underline}
+section{padding-block:clamp(28px,4vw,52px);border-bottom:1px solid var(--line)}
+.g{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr))}
+.g>div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.g p:last-child,.g ul{margin-bottom:0}
+blockquote{margin:0 0 18px;font-size:clamp(17px,2.2vw,20px);max-width:46em}blockquote footer{font-size:14px;margin-top:6px}
+ul{margin-top:0;padding-left:20px}li{margin-bottom:5px}
+.warn,.g>.warn{background:var(--warn);border-color:transparent}
+.pitch{font-size:clamp(20px,3vw,28px);line-height:1.4}.pitch span{max-width:40em}
+table{width:100%;border-collapse:collapse;margin-bottom:14px}
+th{text-align:left;font-size:14px;color:var(--ink2);padding:6px 16px 6px 0;border-bottom:1.5px solid var(--ink)}
+td{padding:11px 16px 11px 0;border-bottom:1px solid var(--line);vertical-align:top}
+@media(max-width:640px){.stack thead{display:none}.stack tr{display:block;padding-block:12px;border-bottom:1px solid var(--line)}.stack td{display:block;border:0;padding:2px 0}.stack td:first-child{font-weight:600}.stack td[data-l]::before{content:attr(data-l) ": ";color:var(--ink2)}}
+</style>
+</head>
+<body>
+<header>
+  <p><a href="info.html">‹ Über Slopefinder</a></p>
+  <h1>Slopefinder</h1>
+  <p class="lead"><span>Das Bergpanorama von deinem Standpunkt aus, mit eingefärbten Steilhängen und dem Lagebericht der Region.</span></p>
+  <p class="small"><span>Inception Deck, Stand 26. Dezember 2026: zehn Fragen, die vor dem Weiterbauen geklärt sein sollen, mit offenen Punkten.</span></p>
+</header>
+<div class="pic">
+<svg viewBox="0 0 1200 330" role="img" aria-label="Gezeichnetes Bergpanorama mit eingefärbten Steilhängen: 30 bis 35 Grad gelb, 35 bis 40 orange, 40 bis 45 rot, über 45 violett">
+  <path fill="var(--far)" d="M0 190 70 165 130 178 215 128 270 150 340 118 420 160 500 132 580 158 660 112 720 140 800 105 870 146 960 116 1040 152 1120 122 1200 150V330H0Z"/>
+  <path fill="var(--mid)" d="M0 232 90 205 170 222 250 178 330 214 420 190 520 226 620 184 700 208 790 172 880 214 980 180 1080 212 1200 186V330H0Z"/>
+  <path fill="var(--near)" d="M0 290 120 262 205 236 285 172 330 142 362 96 392 74 428 112 470 150 540 206 610 236 690 214 748 168 792 138 822 116 860 150 918 200 1000 238 1100 256 1200 246V330H0Z"/>
+  <path fill="var(--shade)" d="M392 74 428 112 470 150 540 206 610 236 640 330H470L440 250 415 190 402 130ZM822 116 860 150 918 200 1000 238 1040 330H900L868 250 842 180Z"/>
+  <path fill="#8E3BB5" d="M392 74 402 130 396 160 372 140 362 96Z"/>
+  <path fill="#E0342B" d="M362 96 372 140 396 160 398 196 352 186 330 142ZM822 116 832 158 812 172 792 138Z"/>
+  <path fill="#F28C28" d="M330 142 352 186 398 196 404 232 340 236 285 172ZM792 138 812 172 832 158 842 206 790 210 748 168Z"/>
+  <path fill="#F2D43D" d="M285 172 340 236 404 232 416 274 300 272 205 236ZM748 168 790 210 842 206 856 252 760 250 690 214Z"/>
+  <path fill="none" stroke="var(--ridge)" stroke-width="2.4" stroke-linejoin="round" d="M0 290 120 262 205 236 285 172 330 142 362 96 392 74 428 112 470 150 540 206 610 236 690 214 748 168 792 138 822 116 860 150 918 200 1000 238 1100 256 1200 246"/>
+  <g font-size="15" fill="var(--ink)" stroke="none"><path fill="none" stroke="var(--ink)" d="M382 112 452 66M350 160 268 112M774 192 736 92M800 236 700 292"/>
+  <text x="457" y="66">über 45°</text><text x="212" y="108">40–45°</text><text x="692" y="86">35–40°</text><text x="642" y="308">30–35°</text></g>
+</svg>
+</div>
+<nav aria-label="Abschnitte"><div class="scroll"><a href="#warum">Warum</a><a href="#pitch">Pitch</a><a href="#nutzen">Nutzen</a><a href="#nicht">NICHT-Liste</a><a href="#nachbarn">Nachbarn</a><a href="#loesung">Lösung</a><a href="#risiken">Risiken</a><a href="#groesse">Größe</a><a href="#regler">Abwägungen</a><a href="#aufwand">Aufwand</a><a href="#offen">Offen</a></div></nav>
+
+<section id="warum"><p class="q">1. Warum sind wir hier?</p><h2>Reduktionsmethoden scheitern am Gelände</h2>
+<p><span>Den Lagebericht kann jeder nachlesen. Das eigene Gelände richtig einzuschätzen ist der schwierige Teil:</span></p>
+<blockquote>„Wo sind auf meiner Route heikle Stellen, die ich mit der GRM untersuchen sollte? Wo beginnt/endet mein Hang? Wo ist die steilste Stelle im Hang? Wie steil ist es dort genau? Wenn zehn Leute die GRM anwenden kommen vermutlich zehn ziemlich unterschiedliche Resultate heraus.“<footer><a href="https://wiki.skitourenguru.com/de/articles/a0004.html" target="_blank" rel="noopener">Skitourenguru-Wiki zur Grafischen Reduktionsmethode (GRM)</a></footer></blockquote>
+<div class="g"><div><h3>Unser Beitrag</h3><p>Slopefinder misst die Neigung aus Höhendaten, sucht die steilste Stelle im Umkreis und zeigt sie im Blick auf den Berg. Gleiche Daten ergeben für alle das gleiche Bild.</p></div>
+<div><h3>Was offen bleibt</h3><p>Wo ein Hang beginnt und endet, ist nur angenähert, und nur bei SLABS. GRM und SnowCard rechnen mit einem Umkreis je nach Gefahrenstufe.</p></div>
+<div><h3>Für wen</h3><p>Erfahrene Tourengeher, die Lagebericht und Reduktionsmethoden schon kennen.</p></div></div>
+</section>
+
+<section id="pitch"><p class="q">2. Elevator Pitch</p><h2>In einem Atemzug</h2>
+<p class="pitch"><span>Für erfahrene Tourengeher, die im Gelände die heiklen Stellen finden wollen, ist Slopefinder ein Panorama im Browser, das Hangneigung und Lagebericht im Blick auf den Berg zusammen zeigt. Anders als Skitourenguru bewertet es keine Touren. Anders als PeakFinder färbt es Steilhänge ein.</span></p></section>
+
+<section id="nutzen"><p class="q">3. Produktkarton: vom Merkmal zum Nutzen</p><h2>Was die Nutzer davon haben</h2>
+<table class="stack"><thead><tr><th>Merkmal</th><th>Nutzen</th></tr></thead><tbody>
+<tr><td>Panorama mit Neigungsklassen ab 30°</td><td>Steile Hänge im Blick erkennen, statt sie von der Karte zu übertragen</td></tr>
+<tr><td>Lagebericht mit Gültigkeit in der Ansicht</td><td>Sofort sehen, was heute gilt und ob der Bericht abgelaufen ist</td></tr>
+<tr><td>Drei Risiko-Ebenen (experimentell)</td><td>Methoden am selben Hang vergleichen</td></tr>
+<tr><td>Gespeicherte Felder</td><td>Funktioniert dort auch ohne Netz</td></tr>
+<tr><td>GPX-Track vom eigenen Gerät</td><td>Die geplante Linie im Gelände sehen, ohne sie hochzuladen</td></tr></tbody></table></section>
+
+<section id="nicht"><p class="q">4. NICHT-Liste</p><h2>Slopefinder zeigt Gelände, es empfiehlt keine Tour</h2>
+<div class="g"><div><h3>Dabei</h3><ul><li>Hangneigung im Panorama</li><li>Lageberichte für Bayern, Tirol, Vorarlberg</li><li>Risiko-Ebenen als Experiment</li><li>Karte, Offline-Felder, ein GPX-Track</li></ul></div>
+<div><h3>Geplant</h3><ul><li>Schweizer Lagebericht</li><li>Methoden validieren</li><li>Mehrere GPX-Tracks</li><li>Mehr Gebiet mit feinem Gelände</li></ul></div>
+<div><h3>Nicht dabei</h3><ul><li>Tourenempfehlung oder Routenbewertung</li><li>Navigation</li><li>Nutzerkonten</li><li>Eigener Lagebericht</li></ul></div>
+<div class="warn"><h3>Ungeklärt</h3><ul><li>Rechte an einigen Daten</li><li>Auslaufzonen</li><li>Wie Spenden laufen sollen</li></ul></div></div></section>
+
+<section id="nachbarn"><p class="q">5. Nachbarn</p><h2>Vier Stellen müssen wir noch fragen</h2>
+<table class="stack"><thead><tr><th>Wer</th><th>Wofür</th><th>Stand</th></tr></thead><tbody>
+<tr><td>Lawinenwarndienste Bayern und Vorarlberg</td><td>Lageberichte</td><td><b>Anfragen:</b> keine Lizenz zur Weiternutzung gefunden</td></tr>
+<tr><td>EAWS</td><td>Regionen, Problemsymbole</td><td><b>Anfragen:</b> Symbole ohne gefundene Lizenz, zwei davon angepasst. Regionen sind CC0</td></tr>
+<tr><td>Günter Schmudlach (Skitourenguru)</td><td>SLABS-Hangbereich</td><td><b>Anfragen:</b> Zahlen stammen aus geschütztem Quellcode, der Code selbst ist nicht übernommen</td></tr>
+<tr><td>Lawinenwarndienst Tirol</td><td>Lagebericht</td><td>CC BY 4.0</td></tr>
+<tr><td>Sonny, Mapzen auf AWS</td><td>Höhendaten</td><td>Sonny CC BY 4.0, Mapzen je nach Ursprungsquelle</td></tr>
+<tr><td>OpenStreetMap, OpenTopoMap</td><td>Gipfelnamen, Karte</td><td>ODbL, CC BY-SA</td></tr>
+<tr><td>Tourengeher</td><td>Rückmeldung und Praxistest</td><td>Noch kein fester Kreis</td></tr></tbody></table></section>
+
+<section id="loesung"><p class="q">6. Die Lösung</p><h2>Gerechnet wird auf dem Gerät</h2>
+<div class="g"><div><h3>Eigener Server liefert</h3><ul><li>Statische Dateien, nginx in Docker</li><li>Eigene Geländekacheln und Gipfel</li><li>Traefik und CrowdSec davor</li></ul></div>
+<div><h3>Fremde Quellen liefern</h3><ul><li>Lageberichte und Regionen</li><li>Gelände und Gipfel außerhalb des eigenen Gebiets</li><li>Kartenbilder</li></ul></div>
+<div><h3>Die App im Browser</h3><ul><li>berechnet das Panorama selbst</li><li>rechnet GRM, SnowCard und SLABS</li><li>speichert Felder für den Betrieb ohne Netz</li></ul></div></div>
+<p style="margin-top:14px"><span>Kein Framework, kein Build-Schritt, kein eigenes Programm auf dem Server. Das hält den Betrieb billig. Vor jedem Deploy müssen die Tests auf GitHub bestanden sein.</span></p></section>
+
+<section id="risiken"><p class="q">7. Was uns nachts wach hält</p><h2>Die größte Sorge ist falsche Sicherheit</h2>
+<table class="stack"><thead><tr><th>Sorge</th><th>Schon getan</th><th>Noch offen</th></tr></thead><tbody>
+<tr><td>Falsche Sicherheit: Grün wird als sicher gelesen</td><td data-l="Schon getan">Warnhinweis beim ersten Start, fehlende Daten nie grün, ohne gültigen Lagebericht alle Steilhänge eingefärbt</td><td data-l="Noch offen">Methoden validieren; Auslaufzonen fehlen</td></tr>
+<tr><td>Haftung nach einem Unfall</td><td data-l="Schon getan">Hinweis auf eigene Verantwortung, Grenzen benannt</td><td data-l="Noch offen">Rechtlich prüfen lassen</td></tr>
+<tr><td>Wartung allein: Alles hängt an einer Person</td><td data-l="Schon getan">Automatische Tests, einfache Technik, Projektnotizen</td><td data-l="Noch offen">Zweite Person mit Zugang; was bei längerer Pause passiert</td></tr></tbody></table>
+<p class="small"><span>Dass die Sorge berechtigt ist, zeigt ein Fehler vom 26. Dezember 2026: SLABS färbte am B’schießer zu viel grün, weil die Höhe doppelt zählte. Aufgefallen ist er erst im Vergleich mit Skitourenguru, inzwischen ist er behoben.</span></p></section>
+
+<section id="groesse"><p class="q">8. Wie groß ist es?</p><h2>Erst die Rechte klären, dann validieren</h2>
+<table class="stack"><thead><tr><th>Vorgeschlagene Reihenfolge</th><th>Größe</th><th>Warum hier</th></tr></thead><tbody>
+<tr><td>1. Rechte, Impressum, Datenschutz</td><td data-l="Größe">klein</td><td>Voraussetzung für ein öffentliches Angebot</td></tr>
+<tr><td>2. Methoden validieren</td><td data-l="Größe">groß</td><td>Senkt das Risiko falscher Sicherheit am stärksten</td></tr>
+<tr><td>3. Schweizer Lagebericht</td><td data-l="Größe">mittel</td><td>Für die Ostschweiz und Liechtenstein ist feines Gelände schon da</td></tr>
+<tr><td>4. Mehrere GPX-Tracks</td><td data-l="Größe">klein</td><td>Bequemer, aber nicht sicherheitsrelevant</td></tr>
+<tr><td>5. Mehr Gebiet</td><td data-l="Größe">mittel</td><td>Österreichische Alpen: rund 4 GB Kacheln</td></tr></tbody></table>
+<p class="small">Größen und Reihenfolge sind ein Vorschlag. Es gibt keinen festen Termin.</p></section>
+
+<section id="regler"><p class="q">9. Was gibt nach?</p><h2>Die Kosten stehen fest, Zeit und Umfang nicht</h2>
+<table class="stack"><thead><tr><th>Regler</th><th>Stellung</th><th>Bedeutung</th></tr></thead><tbody>
+<tr><td>Kosten</td><td><b>fest</b></td><td>Kaum Ausgaben, vorhandener Server</td></tr>
+<tr><td>Zeit</td><td>verhandelbar</td><td>Es dauert so lange wie nötig</td></tr>
+<tr><td>Umfang</td><td>verhandelbar</td><td>Lieber weniger Funktionen oder ein kleineres Gebiet</td></tr>
+<tr><td>Fachliche Genauigkeit</td><td>verhandelbar, mit Grenze</td><td>Näherungen sind erlaubt, wenn sie benannt sind</td></tr></tbody></table>
+<p><b>Nie verhandelbar: Unbekanntes erscheint nicht als ungefährlich.</b></p></section>
+
+<section id="aufwand"><p class="q">10. Was braucht es?</p><h2>Eine Person, nebenbei, fast ohne Kosten</h2>
+<div class="g"><div><h3>Team und Zeit</h3><p>Eine Person baut und betreibt Slopefinder nebenbei.</p></div>
+<div><h3>Geld</h3><p>Kaum laufende Kosten. Spenden sind denkbar, eingerichtet ist noch nichts.</p></div>
+<div><h3>Wenn genug Spenden kommen</h3><p>Umzug vom eigenen Server zu einem Anbieter.</p></div></div></section>
+
+<section id="offen" style="border:0"><h2>Das muss noch entschieden oder erledigt werden</h2>
+<ul><li>Name und ladungsfähige Anschrift ins Impressum eintragen</li><li>Lawinenwarndienste Bayern und Vorarlberg, EAWS und Günter Schmudlach anfragen</li><li>Festlegen, woran „validiert“ gemessen wird und wer mitprüft</li><li>Impressum, Datenschutz und Haftungshinweis fachkundig prüfen lassen</li><li>Vor der ersten Spende: steuerliche Seite und Folgen fürs Impressum klären</li></ul></section>
+</body>
+</html>

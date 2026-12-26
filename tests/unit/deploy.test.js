@@ -71,7 +71,7 @@ test.each([['--tiles'], []])('the tile manifest is copied after all tiles, old t
 
 test('an imprint that still has placeholders does not go live', () => {
   program('gh', 'echo "completed success"');
-  writeFileSync(join(dir, 'info.html'), '<p>Richard Weber</p>');
+  writeFileSync(join(dir, 'info.html'), '<p>[[PLATZHALTER]]</p>');
   const r = deploy();
   expect(r.status).toBe(1);
   expect(r.stderr).toMatch(/info\.html.*\[\[/);
