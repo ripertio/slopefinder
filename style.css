@@ -74,9 +74,12 @@ canvas:active{cursor:grabbing}
 .ico{width:22px;height:22px;display:block} /* icons/ui/*.svg */
 .status{position:fixed;z-index:11;top:calc(var(--chip-bottom) + var(--gap));left:var(--safe-l);right:calc(var(--safe-r) + 78px);width:fit-content;background:#fffe;border-radius:14px;padding:6px 12px;font-size:13px;text-align:center;box-shadow:var(--shadow)}
 
-/* bottom: tap info, no-data key, legend, then layers - position - GPS */
+/* bottom: tap info, no-data key, then legend and info button in one row */
 .bottom{position:fixed;left:var(--safe-l);right:var(--safe-r);bottom:var(--safe-b);display:flex;flex-direction:column;align-items:center;gap:var(--gap);pointer-events:none}
 .fixed{width:100%;display:flex;flex-direction:column;align-items:center;gap:var(--gap)}
+.legendrow{width:100%;display:flex;align-items:center;gap:var(--gap)}
+.legendrow .legend{flex:1;margin:0 auto;min-width:0;min-height:var(--btn);white-space:nowrap}
+.legendrow .round{margin:0 8px 0 auto} /* 8px: in line with the buttons above */
 .bottom button,.bottom .card{pointer-events:auto}
 .bottom .card{width:100%;max-width:440px;box-shadow:var(--shadow)}
 .nodata{display:flex;align-items:center;gap:7px;background:var(--card);border-radius:12px;padding:5px 11px;font-size:12px;box-shadow:var(--shadow)}
@@ -102,7 +105,6 @@ canvas:active{cursor:grabbing}
 .compass .round{background:var(--face)}
 .compass:not(.here) svg{opacity:.62}
 .compass svg{display:block}
-.fine{background:#ffffffe0;border:0;border-radius:10px;padding:3px 10px;font-size:11px;color:var(--ink);text-decoration:underline;text-underline-offset:2px}
 
 /* sheets (bulletin, settings) */
 dialog.sheet{border:0;border-radius:22px;padding:22px;width:calc(100% - 32px);max-width:420px;overflow:auto;
@@ -155,12 +157,15 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
 .hint{font-size:13px;color:var(--ink2);margin:4px 0 0}
 .offline{border-top:1px solid var(--tile);padding-top:14px}
 
+/* very narrow phones: the legend needs the space */
+@media (max-width:374px){
+  .legendrow .legend{padding:9px 8px;gap:3px;font-size:11px}
+  .legendrow .round{margin-right:0}
+}
+
 /* phone in landscape: one row at the bottom, menus beside the chip instead of below it */
 @media (orientation:landscape) and (max-height:500px){
-  .fixed{flex-flow:row wrap;justify-content:center}
-  .nodata{order:-1;margin:0 calc(50% - 130px)} /* own line above the legend */
-  .bottom .legend{width:290px;padding:6px 12px;min-height:44px}
-  .fine{max-width:178px;min-height:44px;line-height:1.25}
+  .legendrow .legend{flex:none;width:290px;padding:6px 12px}
   .status{right:auto;max-width:262px}
   .layers{--top:var(--safe-t);right:calc(var(--safe-r) + 78px)}
   .layer{padding:7px 10px}

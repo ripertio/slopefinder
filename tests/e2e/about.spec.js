@@ -47,3 +47,29 @@ test('Info-Seite über die Einstellungen: Quellen, Lizenzen, Stand', async ({ pa
   expect(await keys.evaluateAll(all => all.every(i => i.complete && i.naturalWidth))).toBe(true);
   await expect(page.locator('#tilesDate')).toContainText('2. Januar 2026'); // from the manifest, not written by hand
 });
+
+for (const width of [390, 375, 360, 320]) test(`Info-Taste unten rechts in einer Zeile mit der Legende, ${width} px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 700 });
+  await page.goto('/');
+  await expect(page.locator('#status')).toBeHidden();
+  const info = page.getByRole('button', { name: 'Info', exact: true }), legend = page.locator('#legend');
+  const middle = b => b.y + b.height / 2;
+  for (const layer of ['#slopes', '#grm', '#snowcard', '#slabs']) {
+    await page.getByRole('button', { name: 'Ebenen' }).click();
+    await page.locator(layer).check();
+    await page.keyboard.press('Escape');
+    const i = await info.boundingBox(), l = await legend.boundingBox();
+    expect(i.x, layer).toBeGreaterThanOrEqual(l.x + l.width);
+    expect(Math.abs(middle(i) - middle(l)), layer).toBeLessThan(2);
+    expect(await legend.evaluate(e => e.scrollWidth <= e.clientWidth), `${layer} legend fits`).toBe(true);
+    expect(l.height, `${layer} no wrapped entries`).toBeLessThanOrEqual(60);
+  }
+  const before = await info.boundingBox();
+  await page.getByRole('button', { name: 'Ebenen' }).click();
+  await page.locator('#slabs').uncheck(); // no legend: the button stays where it is
+  await page.keyboard.press('Escape');
+  await expect(legend).toBeHidden();
+  expect(await info.boundingBox()).toEqual(before);
+  await info.click();
+  await expect(page.locator('#aboutSheet')).toBeVisible();
+});
