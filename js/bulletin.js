@@ -101,22 +101,29 @@ const plain=t=>t.replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]*>/g,'');
 function setLevel(node,n,unknown){
   node.textContent=n||unknown; node.style.background=LEVEL_BG[n]; node.style.backgroundImage=''; node.style.color=n===5?'#fff':'';
 }
-// an expired (stored) bulletin is shown for information but never used to filter slopes
-export const usableBulletin=()=>bulletin&&!bulletin.expired?bulletin:null;
+// an expired bulletin is shown for information but never used to filter slopes. Checked at every use: it can expire while the app is open
+const isExpired=x=>!!x&&Date.now()>=Date.parse(x.b.validTime.endTime);
+export const usableBulletin=()=>bulletin&&!isExpired(bulletin)?bulletin:null;
 const published=b=>Date.parse(b.b.publicationTime)||b.fetchedAt;
 // always visible in the chip: when the bulletin was published and until when it is valid
 const dayTime=t=>new Date(t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 function dateText(){
   if(!bulletin) return 'alle Steilhänge gelten als kritisch';
   const day=new Date(published(bulletin)||Date.parse(bulletin.b.validTime.startTime)).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'});
-  return `vom ${day} · ${bulletin.expired?'abgelaufen':'gültig bis'} ${dayTime(bulletin.b.validTime.endTime)}`;
+  const end=dayTime(bulletin.b.validTime.endTime);
+  return isExpired(bulletin)?`Stand ${ago(published(bulletin))} · abgelaufen ${end}`:`vom ${day} · gültig bis ${end}`;
 }
+let chipFor=null; // the usable bulletin the chip shows
 function updateChip(){
+  const expired=isExpired(bulletin); chipFor=usableBulletin();
+  $('chip').classList.toggle('warn',expired); $('chipWarn').hidden=!expired;
+  $('chipWarn').textContent=expired?(renewing?'Neuer wird geladen':'Kein neuer verfügbar')+': alle Steilhänge gelten als kritisch':'';
+  $('chip').setAttribute('aria-label',expired?'Lawinenbericht öffnen: abgelaufen, alle Steilhänge gelten als kritisch':'Lawinenbericht öffnen');
   $('chipDate').textContent=dateText();
   if(!bulletin){
     setLevel($('chipLvl'),0,'!'); $('chipTxt').textContent='Kein gültiger Lagebericht';
-  }else if(bulletin.expired){
-    setLevel($('chipLvl'),0,'!'); $('chipTxt').textContent=`Lagebericht abgelaufen · Stand ${ago(published(bulletin))}`;
+  }else if(expired){
+    setLevel($('chipLvl'),0,'!'); $('chipTxt').textContent='Lagebericht abgelaufen';
   }else{
     const problems=bulletin.b.avalancheProblems||[], main=problems[0];
     setLevel($('chipLvl'),maxLevel(bulletin.b),'?');
@@ -183,16 +190,16 @@ export function showBulletin(){
     el('p',bulletinNote,box);
     el('p','In der Ansicht „Nur Brennpunkte laut Lagebericht“ werden darum alle Steilhänge eingefärbt.',box);
   }else{
-    const {b,name,id}=bulletin, [main,...rest]=b.avalancheProblems||[];
-    label.textContent=`Lawinenbericht · ${name||id} · `+(bulletin.offline?'offline gespeichert':`gültig bis ${f(b.validTime.endTime)}`);
+    const expired=isExpired(bulletin), {b,name,id}=bulletin, [main,...rest]=b.avalancheProblems||[];
+    label.textContent=`Lawinenbericht · ${name||id} · `+(expired?'abgelaufen':bulletin.offline?'offline gespeichert':`gültig bis ${f(b.validTime.endTime)}`);
     setLevel(badge,maxLevel(b),'?'); levelBar(badge,b);
     const lv=maxLevel(b);
     el('h1',lv?`Stufe ${lv} · ${Object.values(LEVELS).find(x=>x[0]===lv)[1]}`:'Gefahrenstufe unbekannt',titles);
     if(ratings(b).length!==1) el('div',dangerText(b),titles); // split by elevation or time of day, or none given
-    if(bulletin.offline){
+    if(bulletin.offline||expired){
       const pub=published(bulletin);
-      el('p',`Offline: Stand ${f(pub)} (${ago(pub)}). Neuere Meldungen sind möglich.`
-        +(bulletin.expired?`\nAbgelaufen seit ${f(b.validTime.endTime)}. Brennpunkte werden darum nicht gefiltert, alle Steilhänge sind eingefärbt.`
+      el('p',`${bulletin.offline?'Offline: ':''}Stand ${f(pub)} (${ago(pub)}). Neuere Meldungen sind möglich.`
+        +(expired?`\nAbgelaufen seit ${f(b.validTime.endTime)}. Brennpunkte werden darum nicht gefiltert, alle Steilhänge sind eingefärbt.`
           :` Gültig bis ${f(b.validTime.endTime)}.`),box,'warn');
     }
     if(!main) el('p','Kein Lawinenproblem angegeben. Die Beschreibung kann trotzdem Gefahren nennen.',box);
@@ -212,25 +219,56 @@ export function showBulletin(){
   if(!box.open) box.showModal();
   box.focus();
 }
-export async function loadBulletin(lat,lon){
-  bulletin=null; bulletinNote='';
+// -> {bulletin, note}: from the network, else the stored one; without a bulletin the note says why
+async function findBulletin(lat,lon){
   try{
     const region=await findRegion(lat,lon);
-    if(!region) bulletinNote='Dieser Standort liegt außerhalb der abgedeckten Regionen (Bayern, Vorarlberg, Tirol).';
-    else{
-      const regionName=b=>b.regions.find(r=>r.regionID===region.id)?.name;
-      let b=null, offline=false;
-      try{ b=await fetchBulletin(region.code,region.id); }catch(e){ offline=true; }
-      if(b) bulletin={b,id:region.id,name:regionName(b)};
-      else if(offline){
-        const s=storedBulletin(region.code,region.id);
-        if(s) bulletin={b:s.b,id:region.id,name:regionName(s.b),offline:true,fetchedAt:s.fetchedAt,expired:Date.now()>=Date.parse(s.b.validTime.endTime)};
-        else bulletinNote=`Keine Verbindung zum Lagebericht-Dienst, und für Region ${region.id} ist kein Lagebericht gespeichert.`;
-      }
-      else bulletinNote=`Für Region ${region.id} wurde kein gültiger Lagebericht gefunden. Bitte beim offiziellen Lawinenwarndienst nachsehen.`;
+    if(!region) return {bulletin:null,note:'Dieser Standort liegt außerhalb der abgedeckten Regionen (Bayern, Vorarlberg, Tirol).'};
+    const entry=(b,more)=>({bulletin:{b,id:region.id,name:b.regions.find(r=>r.regionID===region.id)?.name,...more},note:''});
+    let b;
+    try{ b=await fetchBulletin(region.code,region.id); }
+    catch(e){
+      const s=storedBulletin(region.code,region.id);
+      return s?entry(s.b,{offline:true,fetchedAt:s.fetchedAt})
+        :{bulletin:null,note:`Keine Verbindung zum Lagebericht-Dienst, und für Region ${region.id} ist kein Lagebericht gespeichert.`};
     }
-  }catch(e){ bulletinNote='Der Lagebericht konnte nicht geladen werden: '+e.message; }
+    return b?entry(b):{bulletin:null,note:`Für Region ${region.id} wurde kein gültiger Lagebericht gefunden. Bitte beim offiziellen Lawinenwarndienst nachsehen.`};
+  }catch(e){ return {bulletin:null,note:'Der Lagebericht konnte nicht geladen werden: '+e.message}; }
+}
+let triedAt=-Infinity; // last try to replace an expired bulletin
+let place=null, loads=0; // position of the bulletin; number of the latest load, an earlier one that ends later is dropped
+export async function loadBulletin(lat,lon){
+  const mine=++loads; place=[lat,lon]; triedAt=-Infinity; bulletin=null; bulletinNote='';
+  const found=await findBulletin(lat,lon);
+  if(mine!==loads) return;
+  bulletin=found.bulletin; bulletinNote=found.note;
   updateChip();
+}
+// ---- the app can stay open longer than the bulletin is valid ----
+const CHECK_EVERY=6e4, RETRY_EVERY=5*6e4;
+let renewing=false;
+// Checks the validity every minute and when the app comes back to the foreground. An expired bulletin stays visible with a
+// warning until a valid one is found. changed(): the usable bulletin is another one or gone, so colours and legend must follow.
+// busy(): a panorama is being loaded.
+export function watchBulletin({busy,changed}){
+  const update=()=>{
+    const other=usableBulletin()!==chipFor;
+    updateChip(); if($('bull').open) showBulletin();
+    if(other) changed();
+  };
+  async function check(now){ // now: do not wait for the next try
+    if(!isExpired(bulletin)) return;
+    if(chipFor) update(); // first of all, no colours from the expired one while the new one loads
+    if(busy()||renewing||(!now&&Date.now()-triedAt<RETRY_EVERY)) return;
+    const mine=++loads; renewing=true; triedAt=Date.now(); updateChip();
+    const found=await findBulletin(...place);
+    renewing=false;
+    if(mine!==loads) return; // the viewpoint has moved meanwhile
+    if(found.bulletin&&!isExpired(found.bulletin)) bulletin=found.bulletin;
+    update();
+  }
+  setInterval(check,CHECK_EVERY,false);
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) check(true); });
 }
 // opens the sheet when the bulletin shown has changed (chosen in ⚙); otherwise the chip opens it
 export function showIfChanged(enabled){

@@ -2,7 +2,7 @@
 import {NAMES} from './risk.js';
 import {$,DE,fmt,setStatus,load,save,loadSymbols} from './util.js';
 import {loadManifest,loadArea,clearTiles,elevBest} from './terrain.js';
-import {usableBulletin,maxLevel,showBulletin,showIfChanged,loadBulletin} from './bulletin.js';
+import {usableBulletin,maxLevel,showBulletin,showIfChanged,loadBulletin,watchBulletin} from './bulletin.js';
 import {initMap} from './map.js';
 import {initOffline,offlineFields,updateOfflineInfo} from './offline.js';
 import * as panorama from './panorama.js';
@@ -140,6 +140,8 @@ $('bullOnStart').onchange=()=>save('bullOnStart',$('bullOnStart').checked);
 { const l=load('layer'); setLayer(l==='none'?null:COLOUR_LAYERS.includes(l)?l:'slopes'); } // also for layers that no longer exist
 $('contours').checked=load('contours')!==false; panorama.setContours($('contours').checked);
 $('contours').onchange=()=>{ save('contours',$('contours').checked); panorama.setContours($('contours').checked); };
+// the bulletin expired or was renewed while the app is open; the info card may quote the old one
+watchBulletin({busy:()=>busy,changed(){ panorama.hideInfo(); rerender(); }});
 initMap({moveTo,fields:offlineFields,
   viewpoint:()=>({lat:+$('lat').value,lon:+$('lon').value,...panorama.viewDirection()}),
   onOpen(){ showLayers(false); panorama.hideInfo(); }});
