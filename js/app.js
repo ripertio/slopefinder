@@ -7,6 +7,7 @@ import {initMap} from './map.js';
 import {initOffline,offlineFields,updateOfflineInfo,updateFields} from './offline.js';
 import * as panorama from './panorama.js';
 import {applyTheme} from './theme.js';
+import {listen,declination} from './heading.js';
 let busy=false;
 applyTheme(document.documentElement);
 
@@ -137,9 +138,39 @@ const keepFree=()=>{
   const top=Math.max(chip,$('status').hidden?0:$('status').getBoundingClientRect().bottom);
   css.setProperty('--free-top',`${Math.round(top)}px`);
   css.setProperty('--free-bottom',`${Math.round(innerHeight-$('fixed').getBoundingClientRect().top)}px`);
-  panorama.setCovered(['chip','status','settingsBtn','compass','layersBtn','fixed'].filter(id=>!$(id).hidden).map(id=>$(id).getBoundingClientRect()));
+  panorama.setCovered(['chip','status','settingsBtn','compass','layersBtn','follow','corr','fixed'].filter(id=>!$(id).hidden).map(id=>$(id).getBoundingClientRect()));
 };
-{ const o=new ResizeObserver(keepFree); for(const id of ['chip','status','fixed']) o.observe($(id)); addEventListener('resize',keepFree); }
+{ const o=new ResizeObserver(keepFree); for(const id of ['chip','status','corr','fixed']) o.observe($(id)); addEventListener('resize',keepFree); }
+// Turn with the phone (js/heading.js): the view follows the compass, a turn by hand becomes a correction that stays until reset
+let stopFollowing=null, correction=0; // degrees
+function showCorrection(){
+  const c=Math.round(correction);
+  $('corr').hidden=!stopFollowing||!c; $('corr').textContent=`${c>0?'+':'−'}${Math.abs(c)}° ×`;
+  $('corr').setAttribute('aria-label',`Korrektur ${c} Grad, antippen zum Zurücksetzen`);
+}
+function following(stop){
+  stopFollowing=stop; $('follow').setAttribute('aria-pressed',!!stop);
+  panorama.setTurnListener(stop?daz=>{ correction=(correction+daz+540)%360-180; showCorrection(); }:null);
+  showCorrection();
+}
+// short message that gives way to what was there before, e.g. the warning about missing tiles
+function notice(text){
+  const before=$('status').textContent; setStatus(text);
+  setTimeout(()=>{ if($('status').textContent===text) setStatus(before===text?'':before); },5000);
+}
+$('follow').hidden=!matchMedia('(any-pointer:coarse)').matches; // phones and tablets
+$('follow').onclick=()=>{
+  if(stopFollowing){ stopFollowing(); following(null); return; }
+  let shownAz=null;
+  following(listen({
+    onHeading(magnetic){
+      const az=magnetic+declination(+$('lat').value,+$('lon').value)+correction;
+      if(shownAz!==null&&Math.abs(az-shownAz)<.1) return; // nothing to see, saves battery
+      shownAz=az; panorama.setDirection(az);
+    },
+    onFail(text){ following(null); notice(text); }}));
+};
+$('corr').onclick=()=>{ correction=0; showCorrection(); };
 // layers popover below the layers button (and below a warning); a tap anywhere else closes it
 function showLayers(on){
   $('layers').hidden=!on; $('layersBtn').setAttribute('aria-expanded',on);

@@ -6,15 +6,17 @@ import {MAXD,zoomFor,sourceNote,move,terrain,elevBest,steepestAt,slopeAreaAt} fr
 import {usableBulletin,problemHits} from './bulletin.js';
 import {LAYERS,cardRGB,RELIEF,RIDGES,RIDGE_MIN_JUMP,CONTOURS,NO_DATA,LABELS,SKYLINE_AT} from './theme.js';
 
-// panorama image covers TOP..BOTTOM degrees; the screen shows a VIEW-degree window of it that can be moved up and down
+// panorama image covers TOP..BOTTOM degrees; the screen shows a window of it (VIEW degrees high, divided by the zoom) that can be moved up and down
 const PPD=8, TOP=60, BOTTOM=-60, VIEW=70, W=360*PPD, H=(TOP-BOTTOM)*PPD, R=6371000;
 let cv, g; // canvas and its context, set by initPanorama
 let pano, relief, rated, ratedFor=null, unknown=false, contourLines, contourPts=new Map(), hits, peaks=[],
   gaps,  // per column [{top,bottom}]: directions where elevation data is missing
-  ridges, view={az:225,el:-5}; // default: south-west, centre 5° below the horizon
+  ridges, view={az:225,el:-5,zoom:1}; // default: south-west, centre 5° below the horizon
 let layer=null, contoursOn=true; // colour layer 'slopes' | 'grm' | 'snowcard' | 'slabs' | null
 const riskLayer=()=>layer in RATE?layer:null;
-const clampEl=el=>Math.max(BOTTOM+VIEW/2,Math.min(TOP-VIEW/2,el));
+const visible=()=>VIEW/view.zoom; // degrees from the top to the bottom of the screen
+const clampEl=el=>Math.max(BOTTOM+visible()/2,Math.min(TOP-visible()/2,el));
+const wrap=az=>((az%360)+360)%360;
 
 // ---- risk layers: texts and colours (theme.js) ----
 const steepestText=rt=>`steilste Stelle im ${rt.whole?`ganzen Hang (bis ${rt.r} m)`:`Umkreis von ${rt.r} m`} ${Math.round(rt.deg)}°`;
@@ -217,12 +219,12 @@ export async function loadPeaks(lat,lon){
 }
 
 // ---- drawing the visible window ----
-const scale=()=>cv.clientHeight/(VIEW*PPD);
-const offY=()=>(TOP-view.el-VIEW/2)*PPD; // first panorama row on screen
+const scale=()=>cv.clientHeight/(visible()*PPD);
+const offY=()=>(TOP-view.el-visible()/2)*PPD; // first panorama row on screen
 // where the view points and how wide it is, in degrees
 export const viewDirection=()=>({az:view.az,fov:Math.min(359,cv.clientWidth/scale()/PPD)});
 export function updateDir(){
-  const az=((view.az%360)+360)%360, i=Math.round(az/45)%8;
+  const az=wrap(view.az), i=Math.round(az/45)%8;
   $('dirTxt').textContent=`${DE[NAMES[i]]} ${Math.round(az)%360}°`;
   $('compass').setAttribute('aria-label',`Zu meinem Standort. Blickrichtung ${DE[NAMES[i]]}, ${Math.round(az)%360} Grad`);
   // icons/ui/compass.svg: blue wedge = horizontal field of view on screen, needle = view direction
@@ -242,7 +244,7 @@ export function draw(){
   const s=scale(), span=w/s, left=view.az*PPD-span/2;
   // +1 px overlap hides the hairline where the 360° image wraps
   for(let x=((-left%W)+W)%W-W; x<span; x+=W){
-    g.drawImage(riskLayer()&&rated?rated:layer==='slopes'?pano:relief,0,offY(),W,VIEW*PPD,x*s,0,W*s+1,h);
+    g.drawImage(riskLayer()&&rated?rated:layer==='slopes'?pano:relief,0,offY(),W,visible()*PPD,x*s,0,W*s+1,h);
   }
   if(contoursOn) drawLines(contourLines,CONTOURS.lines,s,left,span);
   drawLines(ridges,RIDGES,s,left,span);
@@ -360,24 +362,51 @@ function fitView(){
   }
   // leaves room for the peak names above; on a low screen (landscape) that needs a larger share
   const at=Math.max(SKYLINE_AT,Math.min(.65,(LABELS.minBase+LABELS.clear+6)/cv.clientHeight));
-  view.el=clampEl(sky+(at-.5)*VIEW);
+  view.el=clampEl(sky+(at-.5)*visible());
 }
-const look=(daz,del)=>{ view.az=((view.az+daz)%360+360)%360; view.el=clampEl(view.el+del); $('info').hidden=true; draw(); };
+// turned by hand. onTurn: the phone steers the view, it takes the turn as a correction
+let onTurn=null;
+export const setTurnListener=f=>{ onTurn=f; };
+const turn=(daz,del)=>{ view.az=wrap(view.az+daz); view.el=clampEl(view.el+del); if(daz) onTurn?.(daz); };
+const look=(daz,del)=>{ turn(daz,del); $('info').hidden=true; draw(); };
+// view direction from outside (sensor), drawn at most once per frame
+let frame=0;
+export function setDirection(az){ view.az=wrap(az); frame||=requestAnimationFrame(()=>{ frame=0; draw(); }); }
+// zooms by f around the spot dx,dy pixels from the middle; ppd: screen pixels per degree before
+export const ZOOM={min:.6,max:4}; // beyond 4 the picture only gets blurred, it has 8 pixels per degree
+export function zoomed({az,el,zoom},f,dx,dy,ppd){
+  const z=Math.max(ZOOM.min,Math.min(ZOOM.max,zoom*f)), k=(1-zoom/z)/ppd;
+  return {az:wrap(az+dx*k),el:el-dy*k,zoom:z};
+}
+function zoomBy(f,x=cv.clientWidth/2,y=cv.clientHeight/2){
+  // while the phone steers, the direction stays
+  Object.assign(view,zoomed(view,f,onTurn?0:x-cv.clientWidth/2,y-cv.clientHeight/2,scale()*PPD));
+  view.el=clampEl(view.el); $('info').hidden=true; draw();
+}
 let infoAt=null; // tapped spot shown on the info card
-// connects the canvas: drag, wheel, arrow keys, tap. moveTo(lat,lon) moves the viewpoint, false if not possible now
+// connects the canvas: drag, pinch, wheel, keys, tap. moveTo(lat,lon) moves the viewpoint, false if not possible now
 export function initPanorama({moveTo}){
   cv=$('c'); g=cv.getContext('2d');
-  let start=null, moved=false;
-  cv.onpointerdown=e=>{start={x:e.clientX,y:e.clientY,az:view.az,el:view.el};moved=false;cv.setPointerCapture(e.pointerId)};
-  cv.onpointermove=e=>{
-    if(!start) return;
-    if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>3){ moved=true; $('info').hidden=true; }
-    // the image follows the finger: drag down to look up
-    view.az=((start.az-(e.clientX-start.x)/scale()/PPD)%360+360)%360;
-    view.el=clampEl(start.el+(e.clientY-start.y)/scale()/PPD); draw();
+  const fingers=new Map(); let start=null, moved=false; // pointerId -> {x,y}
+  cv.onpointerdown=e=>{
+    if(!fingers.size){ start={x:e.clientX,y:e.clientY}; moved=false; } else moved=true; // a second finger: no tap
+    fingers.set(e.pointerId,{x:e.clientX,y:e.clientY}); cv.setPointerCapture(e.pointerId);
   };
+  cv.onpointermove=e=>{
+    const p=fingers.get(e.pointerId); if(!p) return;
+    if(!moved&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<=3) return;
+    if(!moved){ moved=true; $('info').hidden=true; }
+    const other=[...fingers].find(([id])=>id!==e.pointerId)?.[1], k=1/scale()/PPD;
+    if(other){ // pinch: each finger moves the middle by half its way
+      const before=Math.hypot(p.x-other.x,p.y-other.y), after=Math.hypot(e.clientX-other.x,e.clientY-other.y);
+      turn(onTurn?0:-(e.clientX-p.x)/2*k,(e.clientY-p.y)/2*k);
+      if(before>10&&after>10) zoomBy(after/before,(e.clientX+other.x)/2,(e.clientY+other.y)/2);
+    }else turn(-(e.clientX-p.x)*k,(e.clientY-p.y)*k); // the image follows the finger: drag down to look up
+    p.x=e.clientX; p.y=e.clientY; draw();
+  };
+  cv.onpointercancel=e=>fingers.delete(e.pointerId);
   cv.onpointerup=e=>{
-    start=null;
+    fingers.delete(e.pointerId);
     if(moved||!hits) return;
     const s=scale(), col=((Math.round(view.az*PPD+(e.offsetX-cv.clientWidth/2)/s))%W+W)%W, row=e.offsetY/s+offY();
     const h=hits[col].find(q=>row>=q.top&&row<q.bottom);
@@ -394,10 +423,16 @@ export function initPanorama({moveTo}){
     if(infoAt&&moveTo(...infoAt)){ infoAt=null; hideInfo(); }
   };
   // wheel / trackpad: vertical scroll looks up and down, horizontal scroll turns
-  cv.addEventListener('wheel',e=>{ e.preventDefault(); const k=1/scale()/PPD; look(e.deltaX*k,-e.deltaY*k); },{passive:false});
+  cv.addEventListener('wheel',e=>{ e.preventDefault(); const k=1/scale()/PPD;
+    if(e.ctrlKey) zoomBy(Math.exp(-e.deltaY*.005),e.clientX,e.clientY); // also two fingers on a trackpad
+    else look(e.deltaX*k,-e.deltaY*k);
+  },{passive:false});
   addEventListener('keydown',e=>{
     if(document.querySelector('dialog[open]')||/INPUT|SELECT/.test(document.activeElement?.tagName)) return;
     const k={ArrowLeft:[-5,0],ArrowRight:[5,0],ArrowUp:[0,5],ArrowDown:[0,-5]}[e.key];
     if(k){ e.preventDefault(); look(...k); }
+    if(e.ctrlKey||e.metaKey||e.altKey) return; // the browser's own zoom
+    const f={'+':1.25,'=':1.25,'-':.8,'0':1/view.zoom}[e.key];
+    if(f) zoomBy(f);
   });
 }
