@@ -5,6 +5,10 @@
 # Target: HOST and DIR from scripts/deploy.local (not in git, see deploy.local.example).
 set -eu
 cd "$(dirname "$0")/.."
+case "${1:-}" in
+  ""|--tiles|--wait) ;;
+  *) echo "Unknown option $1. Use: scripts/deploy.sh [--wait | --tiles]" >&2; exit 1 ;;
+esac
 [ -f scripts/deploy.local ] || { echo "Missing scripts/deploy.local: copy scripts/deploy.local.example and fill in." >&2; exit 1; }
 . scripts/deploy.local
 : "${HOST:?HOST not set in scripts/deploy.local}" "${DIR:?DIR not set in scripts/deploy.local}"
@@ -40,6 +44,19 @@ fi
 
 # only what passed the tests on GitHub (.github/workflows/tests.yml) goes live
 sha=$(git rev-parse HEAD)
+
+# --wait: wait for a run that is still going; the check below then decides. After a push GitHub needs a moment to list it.
+if [ "${1:-}" = "--wait" ]; then
+  id= tries=0
+  while [ -z "$id" ] && [ $tries -lt 12 ]; do
+    [ $tries -eq 0 ] || sleep 5
+    id=$(gh run list --workflow tests.yml --branch main --commit "$sha" --limit 1 --json databaseId --jq '.[].databaseId') ||
+      { echo "Cannot check the tests on GitHub (needs gh, logged in)." >&2; exit 1; }
+    tries=$((tries + 1))
+  done
+  [ -z "$id" ] || gh run watch "$id" --interval 10
+fi
+
 run=$(gh run list --workflow tests.yml --branch main --commit "$sha" --limit 1 \
   --json status,conclusion --jq '.[] | "\(.status) \(.conclusion)"') ||
   { echo "Cannot check the tests on GitHub (needs gh, logged in)." >&2; exit 1; }
@@ -47,7 +64,7 @@ case "$run" in
   "completed success") ;;
   "") echo "No test run on GitHub for $sha yet: try again shortly." >&2; exit 1 ;;
   completed*) echo "Tests on GitHub did not pass ($run): fix them first, see 'gh run list'." >&2; exit 1 ;;
-  *) echo "Tests on GitHub have not finished ($run): wait, see 'gh run watch'." >&2; exit 1 ;;
+  *) echo "Tests on GitHub have not finished ($run): use 'scripts/deploy.sh --wait'." >&2; exit 1 ;;
 esac
 
 ssh "$HOST" "cd $DIR && git pull -q --ff-only && git log -1 --format='server at %h %s'"

@@ -80,3 +80,47 @@ test('an imprint that still has placeholders does not go live', () => {
   writeFileSync(join(dir, 'info.html'), '<p>Name</p>');
   expect(deploy().status).toBe(0);
 });
+
+// gh with a run that appears on the third question and is finished once it has been watched
+function slowRun(conclusion) {
+  program('sleep', 'true');
+  program('gh', `cd "${dir}"
+case "$*" in
+  "run watch 42"*) touch watched ;;
+  *databaseId*) echo x >> asked; [ "$(wc -l < asked)" -lt 3 ] || echo 42 ;;
+  *) if [ -f watched ]; then echo "completed ${conclusion}"; else echo "in_progress "; fi ;;
+esac`);
+}
+
+test('--wait waits for the test run, then deploys', () => {
+  slowRun('success');
+  const r = deploy('--wait');
+  expect(r.stderr).toBe('');
+  expect(r.status).toBe(0);
+  expect(r.server).toContain('docker compose up');
+});
+
+test('--wait does not deploy when the tests fail in the end', () => {
+  slowRun('failure');
+  const r = deploy('--wait');
+  expect(r.status).toBe(1);
+  expect(r.stderr).toMatch(/did not pass/);
+  expect(r.server).toBe('');
+});
+
+test('--wait gives up when no test run appears', () => {
+  program('sleep', 'true');
+  program('gh', 'true');
+  const r = deploy('--wait');
+  expect(r.status).toBe(1);
+  expect(r.stderr).toMatch(/No test run/);
+  expect(r.server).toBe('');
+});
+
+test('an unknown option does nothing', () => {
+  program('gh', 'echo "completed success"');
+  const r = deploy('--wiat');
+  expect(r.status).toBe(1);
+  expect(r.stderr).toMatch(/--wiat/);
+  expect(r.server).toBe('');
+});
