@@ -27,12 +27,12 @@ $('chip').onclick=showBulletin;
 // which slopes the layer 'Hangneigung' colours (⚙)
 const readFilter=()=>({mode:$('mode').value,minEl:+$('minEl').value,aspects:[...document.querySelectorAll('#aspects input:checked')].map(c=>c.value)});
 
-// position and elevation in the pill at the bottom, which also opens the map
+// position and elevation, read out with the map button
 function showPosition(lat,lon){
   const {h}=elevBest(lat,lon,14);
   const text=`${fmt(Math.abs(lat),4)}° ${lat<0?'S':'N'}, ${fmt(Math.abs(lon),4)}° ${lon<0?'W':'O'}`+(Number.isFinite(h)?` · ${fmt(Math.round(h))} m`:'');
   showIfHere();
-  $('posTxt').textContent=text; $('mapBtn').setAttribute('aria-label',`Karte: Standpunkt wählen, jetzt ${text}`);
+  $('mapBtn').setAttribute('aria-label',`Karte: Standpunkt wählen, jetzt ${text}`);
 }
 
 // Bulletin and terrain do not need each other and load at the same time. The panorama is drawn as soon as the terrain is
@@ -138,7 +138,7 @@ const keepFree=()=>{
   const top=Math.max(chip,$('status').hidden?0:$('status').getBoundingClientRect().bottom);
   css.setProperty('--free-top',`${Math.round(top)}px`);
   css.setProperty('--free-bottom',`${Math.round(innerHeight-$('fixed').getBoundingClientRect().top)}px`);
-  panorama.setCovered(['chip','status','settingsBtn','compass','layersBtn','follow','corr','fixed'].filter(id=>!$(id).hidden).map(id=>$(id).getBoundingClientRect()));
+  panorama.setCovered(['chip','status','settingsBtn','mapBtn','compass','layersBtn','follow','corr','fixed'].filter(id=>!$(id).hidden).map(id=>$(id).getBoundingClientRect()));
 };
 { const o=new ResizeObserver(keepFree); for(const id of ['chip','status','corr','fixed']) o.observe($(id)); addEventListener('resize',keepFree); }
 // Turn with the phone (js/heading.js): the view follows compass and tilt, a turn by hand becomes a correction that stays until reset

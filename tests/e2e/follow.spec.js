@@ -6,7 +6,7 @@ const direction = page => page.locator('#dirTxt'), button = page => page.getByRo
 const point = (page, az, tilt = -10) => page.evaluate(async ([az, tilt]) => {
   for (let i = 0; i < 40; i++) { dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute', { absolute: true, alpha: (720 - az) % 360, beta: 90 + tilt, gamma: 0 })); await new Promise(done => setTimeout(done, 25)); }
 }, [az, tilt]);
-const ready = async page => { await page.goto('/'); await expect(page.locator('#posTxt')).toContainText(' m'); await expect(page.locator('#status')).toBeHidden(); };
+const ready = async page => { await page.goto('/'); await expect(page.locator('#mapBtn')).toHaveAttribute('aria-label', / m$/); await expect(page.locator('#status')).toBeHidden(); };
 const drag = async (page, dx, dy = 0) => { await page.mouse.move(200, 500); await page.mouse.down(); await page.mouse.move(200 + dx, 500 + dy, { steps: 5 }); await page.mouse.up(); };
 
 test('Panorama folgt dem Handy, geografisch Nord, über 0° hinweg; Korrektur von Hand; ausschalten', async ({ page }) => {
@@ -109,5 +109,5 @@ test('Querformat: die Taste verdeckt nichts', async ({ page }) => {
   const a = await button(page).boundingBox(), b = await page.locator('#fixed').boundingBox(), l = await page.locator('#layersBtn').boundingBox();
   expect(Math.min(a.width, a.height)).toBeGreaterThanOrEqual(44);
   expect(a.y + a.height).toBeLessThanOrEqual(b.y);
-  expect(a.y).toBeGreaterThanOrEqual(l.y + l.height);
+  expect(a.y + a.height).toBeLessThanOrEqual(l.y);
 });

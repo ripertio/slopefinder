@@ -16,7 +16,7 @@ button{cursor:pointer}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
 canvas:active{cursor:grabbing}
 
-/* top: bulletin chip left; settings, compass (= my location), layers in one column on the right */
+/* top: bulletin chip left; settings, turn with the phone, map, compass (= my location), layers in one column on the right */
 .btns{display:flex;flex-direction:column;align-items:center;gap:var(--gap);flex:none}
 .bar{position:fixed;top:var(--safe-t);left:var(--safe-l);right:var(--safe-r);display:flex;justify-content:space-between;align-items:flex-start;gap:var(--gap);pointer-events:none}
 .bar>*{pointer-events:auto}
@@ -79,8 +79,6 @@ canvas:active{cursor:grabbing}
 .fixed{width:100%;display:flex;flex-direction:column;align-items:center;gap:var(--gap)}
 .bottom button,.bottom .card{pointer-events:auto}
 .bottom .card{width:100%;max-width:440px;box-shadow:var(--shadow)}
-.row{width:100%;display:flex;justify-content:center}
-.pos{min-width:0;min-height:44px;border:0;border-radius:22px;background:var(--card);box-shadow:var(--shadow);padding:0 12px 0 9px;display:flex;align-items:center;gap:5px;font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .nodata{display:flex;align-items:center;gap:7px;background:var(--card);border-radius:12px;padding:5px 11px;font-size:12px;box-shadow:var(--shadow)}
 .nodata[hidden]{display:none}
 .nodata i{width:26px;height:14px;border-radius:3px;border:1px solid #464646;background:repeating-linear-gradient(-45deg,#464646 0 2px,#fff 2px 6px)}
@@ -153,7 +151,6 @@ dialog.sheet:focus{outline:none} /* the sheet takes focus on open, not its first
   .fixed{flex-flow:row wrap;justify-content:center}
   .nodata{order:-1;margin:0 calc(50% - 130px)} /* own line above the legend */
   .bottom .legend{width:290px;padding:6px 12px;min-height:44px}
-  .row{width:auto}
   .fine{max-width:178px;min-height:44px;line-height:1.25}
   .status{right:auto;max-width:262px}
   .layers{--top:var(--safe-t);right:calc(var(--safe-r) + 78px)}

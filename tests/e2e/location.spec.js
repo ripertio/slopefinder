@@ -10,7 +10,7 @@ test('Kompass-Taste: zum eigenen Standort, blau nur solange der Standpunkt dort 
   await expect(button).not.toHaveClass(/here/);
 
   await button.click();
-  await expect(page.locator('#posTxt')).toContainText('47,5000° N, 10,4600° O');
+  await expect(page.locator('#mapBtn')).toHaveAttribute('aria-label', /47,5000° N, 10,4600° O/);
   await ready();
   await expect(button).toHaveClass(/here/);
   await expect(page.locator('#dirTxt')).toHaveText('SW 225°'); // same view direction
@@ -30,13 +30,21 @@ test('Kompass-Taste: zum eigenen Standort, blau nur solange der Standpunkt dort 
   await expect(button).not.toHaveClass(/here/);
 });
 
-test('Tasten oben rechts untereinander: Einstellungen, Kompass, Ebenen', async ({ page }) => {
-  await page.goto('/');
-  const boxes = await Promise.all(['#settingsBtn', '#compass', '#layersBtn'].map(id => page.locator(id).boundingBox()));
-  boxes.forEach(({ x, width, height }) => {
-    expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
-    expect(x + width / 2).toBeCloseTo(boxes[0].x + boxes[0].width / 2, 0);
-    expect(x + width / 2).toBeGreaterThan(390 - 80);
+test.describe('Handy', () => {
+  test.use({ hasTouch: true });
+  for (const [width, height] of [[390, 844], [320, 640], [667, 375]]) test(`Tasten rechts untereinander: Einstellungen, Mitdrehen, Karte, Kompass, Ebenen (${width} x ${height})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await expect(page.locator('#status')).toBeHidden();
+    const boxes = await Promise.all(['#settingsBtn', '#follow', '#mapBtn', '#compass', '#layersBtn'].map(id => page.locator(id).boundingBox()));
+    boxes.forEach(({ x, width: w, height: h }) => {
+      expect(Math.min(w, h)).toBeGreaterThanOrEqual(44);
+      expect(x + w / 2).toBeCloseTo(boxes[0].x + boxes[0].width / 2, 0);
+      expect(x + w / 2).toBeGreaterThan(width - 80);
+    });
+    for (let i = 1; i < boxes.length; i++) expect(boxes[i].y - boxes[i - 1].y - boxes[i - 1].height).toBeCloseTo(8, 0);
+    const fixed = await page.locator('#legend').boundingBox(), last = boxes.at(-1);
+    expect(last.y + last.height <= fixed.y || last.x >= fixed.x + fixed.width).toBe(true);
+    await expect(page.locator('#fixed')).not.toContainText('° N'); // no position at the bottom
   });
-  for (const i of [1, 2]) expect(boxes[i].y - boxes[i - 1].y - boxes[i - 1].height).toBeCloseTo(8, 0);
 });

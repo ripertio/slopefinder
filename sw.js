@@ -1,7 +1,7 @@
 // Slopefinder service worker: offline app shell, terrain tiles and region outlines.
 // Bulletins and peak names are NOT cached here: the page stores them itself with the time
 // they were fetched, so offline it can show their age and never passes an old bulletin as fresh.
-const VERSION = 'v12';
+const VERSION = 'v13';
 const SHELL = 'shell-' + VERSION;      // app files, replaced on every new version
 const RUNTIME = 'tiles-runtime';       // tiles from normal viewing, trimmed to MAX_RUNTIME
 const SAVED = 'tiles-saved';           // tiles of areas saved for offline use, never trimmed
@@ -12,7 +12,7 @@ const MAX_MAP = 2000;                  // ~60 MB
 const NET_WAIT = 1500;                 // ms to wait for the network when there is a stored copy
 const SHELL_FILES = ['./', 'index.html', 'style.css', 'js/util.js', 'js/theme.js', 'js/risk.js', 'js/terrain.js', 'js/bulletin.js', 'js/panorama.js', 'js/map.js', 'js/heading.js', 'js/offline.js', 'js/app.js', 'manifest.webmanifest', 'favicon.svg',
   'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icons/ui/settings.svg',
-  'icons/ui/collapse.svg', 'icons/ui/aspect-rose.svg', 'icons/ui/elevation.svg', 'icons/ui/compass.svg', 'icons/ui/layers.svg', 'icons/ui/follow.svg', 'icons/ui/pin.svg', 'icons/ui/download.svg'];
+  'icons/ui/collapse.svg', 'icons/ui/aspect-rose.svg', 'icons/ui/elevation.svg', 'icons/ui/compass.svg', 'icons/ui/layers.svg', 'icons/ui/follow.svg', 'icons/ui/map.svg', 'icons/ui/download.svg'];
 const AWS = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
 
 const isMapTile = u => /^[abc]\.tile\.opentopomap\.org$/.test(u.hostname);

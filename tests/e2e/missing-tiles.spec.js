@@ -14,7 +14,7 @@ const events = { 'wieder online': () => window.dispatchEvent(new Event('online')
 for (const [name, event] of Object.entries(events)) test(`fehlende Kacheln: ${name} werden sie geladen und alles neu berechnet`, async ({ page }) => {
   await risk('slabs')(page);
   await page.goto('/');
-  await expect(page.locator('#posTxt')).toContainText(' m');
+  await expect(page.locator('#mapBtn')).toHaveAttribute('aria-label', / m$/);
   await expect(page.locator('#status')).toBeHidden();
   const complete = await panorama(page);
 
@@ -36,14 +36,14 @@ for (const [name, event] of Object.entries(events)) test(`fehlende Kacheln: ${na
 test('fehlende Kacheln nach einem Standortwechsel: ebenso, die Blickrichtung bleibt', async ({ page }) => {
   await risk('grm')(page);
   await page.goto('/');
-  await expect(page.locator('#posTxt')).toContainText(' m');
+  await expect(page.locator('#mapBtn')).toHaveAttribute('aria-label', / m$/);
   await expect(page.locator('#status')).toBeHidden();
   const state = await loseTiles(page);
   await page.getByRole('button', { name: 'Einstellungen' }).click();
   await page.locator('#lat').fill('47.8');
   await page.locator('#lon').fill('10.9');
   await page.keyboard.press('Escape');
-  await expect(page.locator('#posTxt')).toContainText('47,8000° N, 10,9000° O');
+  await expect(page.locator('#mapBtn')).toHaveAttribute('aria-label', /47,8000° N, 10,9000° O/);
   await warning(page);
   await page.locator('#c').focus().catch(() => {});
   await page.mouse.move(200, 400); await page.mouse.down(); await page.mouse.move(120, 400); await page.mouse.up(); // look elsewhere

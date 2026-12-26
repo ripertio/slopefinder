@@ -37,7 +37,7 @@ test.beforeEach(async () => {
 });
 test.afterEach(() => { server.closeAllConnections(); server.close(); });
 
-const elevation = (page, text) => expect(page.locator('#posTxt')).toContainText(`· ${text} m`);
+const elevation = (page, text) => expect(page.locator('#mapBtn')).toHaveAttribute('aria-label', new RegExp(`· ${text.replace('.', '\\.')} m$`));
 async function firstVisit(page) {
   await page.goto(url);
   await page.evaluate(() => navigator.serviceWorker.ready);
@@ -79,7 +79,7 @@ test('Offline-Feld bleibt nutzbar, bis alle neuen Kacheln geladen sind', async (
   await page.waitForTimeout(1500);
   state.down = true;
   await page.reload();
-  await expect(page.locator('#posTxt')).toContainText(/· [12]\.000 m/);
+  await expect(page.locator('#mapBtn')).toHaveAttribute('aria-label', /· [12]\.000 m$/);
   await expect(page.locator('#status')).toBeHidden(); // no tile is missing
   expect(await savedVersions(page)).toEqual(['2026-01-01', '2026-01-02']);
 

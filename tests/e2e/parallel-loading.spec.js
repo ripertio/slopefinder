@@ -1,7 +1,7 @@
 import { test, expect } from './test-data.js';
 
 const panorama = page => page.locator('#c').evaluate(c => c.toDataURL());
-const terrainShown = page => expect(page.locator('#posTxt')).toContainText(' m'); // elevation: known once the terrain is drawn
+const terrainShown = page => expect(page.locator('#mapBtn')).toHaveAttribute('aria-label', / m$/); // elevation: known once the terrain is drawn
 const slopes = page => page.locator('#legend').getByText('30–35°'), risk = page => page.locator('#legend .lg-grm');
 const useRisk = page => page.addInitScript(() => localStorage.setItem('layer', '"grm"'));
 
@@ -28,10 +28,10 @@ test('Regionsgrenzen hängen: Panorama und Standpunktwechsel gehen trotzdem', as
   await page.goto('/');
   await terrainShown(page);
   await expect(page.locator('#status')).toBeHidden();
-  const start = await page.locator('#posTxt').textContent();
+  const start = await page.locator('#mapBtn').getAttribute('aria-label');
   await page.locator('#c').click({ position: { x: 195, y: 480 } });
   await page.locator('#info').click();
-  await expect(page.locator('#posTxt')).not.toHaveText(start);
+  await expect(page.locator('#mapBtn')).not.toHaveAttribute('aria-label', start);
   await terrainShown(page);
 });
 

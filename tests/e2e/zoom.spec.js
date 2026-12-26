@@ -2,7 +2,7 @@ import { test, expect } from './test-data.js';
 
 test('Computer: keine Taste zum Mitdrehen; Zoom mit + und −, Strg+Rad', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('#posTxt')).toContainText(' m');
+  await expect(page.locator('#mapBtn')).toHaveAttribute('aria-label', / m$/);
   await expect(page.locator('#follow')).toBeHidden();
   const image = () => page.locator('#c').evaluate(c => c.toDataURL()), start = await image();
   await page.keyboard.press('+');
@@ -19,7 +19,7 @@ test.describe('Handy', () => {
   test.use({ hasTouch: true });
   test('zwei Finger zoomen, kein Antippen dabei; danach trifft ein Tipp die richtige Stelle', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('#posTxt')).toContainText(' m');
+    await expect(page.locator('#mapBtn')).toHaveAttribute('aria-label', / m$/);
     await expect(page.locator('#status')).toBeHidden();
     const tap = async () => { await page.touchscreen.tap(195, 520); await expect(page.locator('#info')).toContainText('Exposition'); return page.locator('#info').textContent(); };
     const before = await tap();
