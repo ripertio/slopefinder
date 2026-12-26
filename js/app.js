@@ -141,16 +141,21 @@ const keepFree=()=>{
   panorama.setCovered(['chip','status','settingsBtn','compass','layersBtn','follow','corr','fixed'].filter(id=>!$(id).hidden).map(id=>$(id).getBoundingClientRect()));
 };
 { const o=new ResizeObserver(keepFree); for(const id of ['chip','status','corr','fixed']) o.observe($(id)); addEventListener('resize',keepFree); }
-// Turn with the phone (js/heading.js): the view follows the compass, a turn by hand becomes a correction that stays until reset
-let stopFollowing=null, correction=0; // degrees
+// Turn with the phone (js/heading.js): the view follows compass and tilt, a turn by hand becomes a correction that stays until reset
+let stopFollowing=null, tilt=0, correction={az:0,el:0}; // tilt: of the phone; degrees
 function showCorrection(){
-  const c=Math.round(correction);
-  $('corr').hidden=!stopFollowing||!c; $('corr').textContent=`${c>0?'+':'−'}${Math.abs(c)}° ×`;
-  $('corr').setAttribute('aria-label',`Korrektur ${c} Grad, antippen zum Zurücksetzen`);
+  const parts=[['↔',correction.az],['↕',correction.el]].map(([sign,v])=>[sign,Math.round(v)]).filter(([,v])=>v);
+  $('corr').hidden=!stopFollowing||!parts.length;
+  $('corr').textContent=parts.map(([sign,v])=>`${sign} ${v>0?'+':'−'}${Math.abs(v)}°`).join('\n')+' ×';
+  $('corr').setAttribute('aria-label',`Korrektur ${parts.map(([sign,v])=>`${sign==='↔'?'seitlich':'Höhe'} ${v} Grad`).join(', ')}, antippen zum Zurücksetzen`);
 }
 function following(stop){
   stopFollowing=stop; $('follow').setAttribute('aria-pressed',!!stop);
-  panorama.setTurnListener(stop?daz=>{ correction=(correction+daz+540)%360-180; showCorrection(); }:null);
+  panorama.setTurnListener(stop?(daz,el)=>{
+    correction.az=(correction.az+daz+540)%360-180;
+    if(el!==null) correction.el=el-tilt; // from what is on the screen: the picture ends before the phone does
+    showCorrection();
+  }:null);
   showCorrection();
 }
 // short message that gives way to what was there before, e.g. the warning about missing tiles
@@ -161,16 +166,17 @@ function notice(text){
 $('follow').hidden=!matchMedia('(any-pointer:coarse)').matches; // phones and tablets
 $('follow').onclick=()=>{
   if(stopFollowing){ stopFollowing(); following(null); return; }
-  let shownAz=null;
+  let shown=null;
   following(listen({
-    onHeading(magnetic){
-      const az=magnetic+declination(+$('lat').value,+$('lon').value)+correction;
-      if(shownAz!==null&&Math.abs(az-shownAz)<.1) return; // nothing to see, saves battery
-      shownAz=az; panorama.setDirection(az);
+    onHeading(phone){
+      tilt=phone.el;
+      const az=phone.az+declination(+$('lat').value,+$('lon').value)+correction.az, el=tilt+correction.el;
+      if(shown&&Math.hypot(az-shown.az,el-shown.el)<.1) return; // nothing to see, saves battery
+      shown={az,el}; panorama.setDirection(az,el);
     },
     onFail(text){ following(null); notice(text); }}));
 };
-$('corr').onclick=()=>{ correction=0; showCorrection(); };
+$('corr').onclick=()=>{ correction={az:0,el:0}; showCorrection(); };
 // layers popover below the layers button (and below a warning); a tap anywhere else closes it
 function showLayers(on){
   $('layers').hidden=!on; $('layersBtn').setAttribute('aria-expanded',on);

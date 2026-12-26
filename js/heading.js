@@ -16,6 +16,9 @@ export function cameraAzimuth(alpha,beta,gamma,screen){
   return wrap360(Math.atan2(east,north)/RAD);
 }
 
+// how far above the horizon the back camera points, -90..90
+export const cameraElevation=(beta,gamma)=>Math.asin(-Math.cos(beta*RAD)*Math.cos(gamma*RAD))/RAD;
+
 // Magnetic declination (east positive), to be added to a magnetic heading. Fit to the World Magnetic Model 2025 for the Alps
 // (5-17° E, 43.5-49.5° N, until 2030): at most 0.13° off. Outside the value at the edge of this area is used, only a rough guide.
 export function declination(lat,lon,time=Date.now()){
@@ -23,9 +26,9 @@ export function declination(lat,lon,time=Date.now()){
   return 3.937+.2121*x+.0566*y+.1141*years+.0095*x*y;
 }
 
-// -> function (event, screen angle, time in ms) that returns the smoothed magnetic heading, or null without a compass
+// -> function (event, screen angle, time in ms) that returns the smoothed direction {az (magnetic), el}, or null without a compass
 export function tracker(){
-  let north=null, value=null, last=0; // north: what to add to the angles of an iPhone, whose alpha starts anywhere
+  let north=null, value=null, tilt=0, last=0; // north: what to add to the angles of an iPhone, whose alpha starts anywhere
   return (e,screen,now)=>{
     if(!Number.isFinite(e.alpha)||!Number.isFinite(e.beta)||!Number.isFinite(e.gamma)) return null;
     const camera=cameraAzimuth(e.alpha,e.beta,e.gamma,screen), dt=(now-last)/1000;
@@ -40,14 +43,15 @@ export function tracker(){
       raw=camera+north.turn;
     }else if(!e.absolute) return null; // angles without north
     // trembling is smoothed, a real turn is followed fast
-    if(value===null||!(dt<1)) value=wrap360(raw);
-    else{ const d=angleDiff(raw,value), tau=.3-.2*Math.min(1,Math.abs(d)/20); value=wrap360(value+d*(1-Math.exp(-dt/tau))); }
+    const el=cameraElevation(e.beta,e.gamma), step=d=>d*(1-Math.exp(-dt/(.3-.2*Math.min(1,Math.abs(d)/20))));
+    if(value===null||!(dt<1)){ value=wrap360(raw); tilt=el; }
+    else{ value=wrap360(value+step(angleDiff(raw,value))); tilt+=step(el-tilt); }
     last=now;
-    return value;
+    return {az:value,el:tilt};
   };
 }
 
-// Listens to the sensors: onHeading(magnetic heading), onFail(message). Has to be called directly from a tap, else an iPhone
+// Listens to the sensors: onHeading({az (magnetic), el}), onFail(message). Has to be called directly from a tap, else an iPhone
 // does not ask for permission. -> stop()
 const EVENTS=['deviceorientationabsolute','deviceorientation'], NO_COMPASS=3000; // ms without a heading
 export function listen({onHeading,onFail}){

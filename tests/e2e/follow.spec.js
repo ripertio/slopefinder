@@ -3,11 +3,11 @@ import { test, expect } from './test-data.js';
 test.use({ hasTouch: true, permissions: ['accelerometer', 'gyroscope', 'magnetometer'] }); // Chromium asks for permission too
 const direction = page => page.locator('#dirTxt'), button = page => page.getByRole('button', { name: 'Mit dem Handy drehen' });
 // the phone held upright towards a magnetic heading; the declination at the default viewpoint is +4°
-const point = (page, az) => page.evaluate(async az => {
-  for (let i = 0; i < 40; i++) { dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute', { absolute: true, alpha: (720 - az) % 360, beta: 80, gamma: 0 })); await new Promise(done => setTimeout(done, 25)); }
-}, az);
+const point = (page, az, tilt = -10) => page.evaluate(async ([az, tilt]) => {
+  for (let i = 0; i < 40; i++) { dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute', { absolute: true, alpha: (720 - az) % 360, beta: 90 + tilt, gamma: 0 })); await new Promise(done => setTimeout(done, 25)); }
+}, [az, tilt]);
 const ready = async page => { await page.goto('/'); await expect(page.locator('#posTxt')).toContainText(' m'); await expect(page.locator('#status')).toBeHidden(); };
-const drag = async (page, dx) => { await page.mouse.move(200, 600); await page.mouse.down(); await page.mouse.move(200 + dx, 600, { steps: 5 }); await page.mouse.up(); };
+const drag = async (page, dx, dy = 0) => { await page.mouse.move(200, 500); await page.mouse.down(); await page.mouse.move(200 + dx, 500 + dy, { steps: 5 }); await page.mouse.up(); };
 
 test('Panorama folgt dem Handy, geografisch Nord, über 0° hinweg; Korrektur von Hand; ausschalten', async ({ page }) => {
   await ready(page);
@@ -37,6 +37,35 @@ test('Panorama folgt dem Handy, geografisch Nord, über 0° hinweg; Korrektur vo
   await drag(page, 121);
   await expect(direction(page)).toHaveText('O 80°'); // as before, without a correction
   await expect(page.locator('#corr')).toBeHidden();
+});
+
+test('Neigung: hoch und runter folgen dem Handy, mit Korrektur von Hand', async ({ page }) => {
+  const see = async text => { await page.touchscreen.tap(195, 300); await expect(page.locator('#info')).toContainText(text); };
+  await ready(page);
+  await button(page).click();
+  await point(page, 221, 24);
+  await see('Himmel');
+  await point(page, 221, -24);
+  await see('Exposition');
+  await point(page, 221, 80); // almost straight up
+  await see('Himmel');
+  await point(page, 221, -80); // and down: ground everywhere, also past the point under the feet
+  await see('Exposition');
+  await page.locator('#info').evaluate(e => { e.hidden = true; });
+  await page.touchscreen.tap(195, 600);
+  await expect(page.locator('#info')).toContainText('Exposition');
+  expect(await page.locator('#c').evaluate(c => [...c.getContext('2d').getImageData(c.width / 2, c.height * .8, 1, 1).data])).toEqual([expect.any(Number), expect.any(Number), expect.any(Number), 255]); // painted
+  await point(page, 221, -45); // held as for reading
+  await see('Exposition');
+  await drag(page, 6, 302); // 25° up; sideways nothing changes
+  await expect(direction(page)).toHaveText('SW 225°');
+  await expect(page.locator('#corr')).toContainText('↕ +25°');
+  await expect(page.locator('#corr')).not.toContainText('↔');
+  await point(page, 221, -20);
+  await see('Himmel');
+  await page.locator('#corr').click();
+  await point(page, 221, -24);
+  await see('Exposition');
 });
 
 test('ohne Sensor: Hinweis, Bedienung wie bisher', async ({ page }) => {

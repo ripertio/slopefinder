@@ -39,7 +39,7 @@ canvas:active{cursor:grabbing}
 .lvl{flex:none;width:24px;height:24px;border-radius:6px;font-weight:700;line-height:24px;text-align:center;background:#D5DFEB}
 .round{flex:none;width:var(--btn);height:var(--btn);border:0;border-radius:50%;background:var(--card);font-size:22px;line-height:44px;padding:0;box-shadow:var(--shadow)}
 .round[hidden]{display:none}
-.corr{border:0;border-radius:14px;min-height:32px;padding:0 10px;background:var(--card);box-shadow:var(--shadow);font-size:12px;font-variant-numeric:tabular-nums}
+.corr{border:0;border-radius:14px;min-height:32px;padding:4px 8px;white-space:pre-line;text-align:left;background:var(--card);box-shadow:var(--shadow);font-size:12px;font-variant-numeric:tabular-nums}
 .round[aria-expanded="true"],.round[aria-pressed="true"]{background:var(--ink)}
 .round[aria-expanded="true"] .ico,.round[aria-pressed="true"] .ico{filter:invert(1)}
 .mapview{position:fixed;inset:0;z-index:10;background:#E8ECEF;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}

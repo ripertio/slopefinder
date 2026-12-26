@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { angleDiff, cameraAzimuth, declination, tracker, wrap360 } from '../../js/heading.js';
+import { angleDiff, cameraAzimuth, cameraElevation, declination, tracker, wrap360 } from '../../js/heading.js';
 
 const near = (actual, expected, tolerance = .01) => expect(Math.abs(angleDiff(actual, expected)), `${actual} is about ${expected}`).toBeLessThan(tolerance);
 
@@ -37,9 +37,14 @@ test('declination agrees with the World Magnetic Model 2025 within 0.15°', () =
     expect(Math.abs(declination(lat, lon, Date.UTC(year, 0, 1)) - d), `${lat} ${lon} ${year}`).toBeLessThan(.15);
 });
 
+test('tilt of the camera: horizon 0°, up positive, in portrait and landscape', () => {
+  for (const [beta, gamma, el] of [[90, 0, 0], [70, 0, -20], [115, 0, 25], [0, 0, -90], [0, -90, 0], [0, -70, -20], [0, 110, 20]])
+    expect(cameraElevation(beta, gamma), `${beta} ${gamma}`).toBeCloseTo(el, 6);
+});
+
 describe('smoothed heading from the sensor events', () => {
   const absolute = az => ({ absolute: true, alpha: wrap360(-az), beta: 80, gamma: 0 }); // Android
-  const run = (follow, events, dt = 1 / 60) => events.map((e, i) => follow(e, 0, i * dt * 1000));
+  const run = (follow, events, dt = 1 / 60) => events.map((e, i) => follow(e, 0, i * dt * 1000).az);
 
   test('without a compass there is no heading', () => {
     const follow = tracker();
@@ -47,7 +52,7 @@ describe('smoothed heading from the sensor events', () => {
     expect(follow({ absolute: true, alpha: null, beta: null, gamma: null }, 0, 0)).toBeNull(); // no sensor
     expect(follow({ absolute: false, alpha: 10, beta: 20, gamma: 0, webkitCompassHeading: 50, webkitCompassAccuracy: -1 }, 0, 0)).toBeNull(); // not calibrated
   });
-  test('the first value counts at once', () => near(tracker()(absolute(123), 0, 0), 123));
+  test('the first value counts at once', () => near(tracker()(absolute(123), 0, 0).az, 123));
   test('trembling by 3° becomes less than 1°, also around north', () => {
     for (const centre of [90, 0]) {
       const noise = i => 3 * Math.sin(i * 2.4) * Math.cos(i * 1.7), out = run(tracker(), Array.from({ length: 300 }, (_, i) => absolute(centre + noise(i))));
@@ -67,13 +72,20 @@ describe('smoothed heading from the sensor events', () => {
   });
   test('iPhone: angles start anywhere, the compass gives north; upright the last good compass value holds', () => {
     const follow = tracker(), event = (beta, compass) => ({ absolute: false, alpha: 200, beta, gamma: 0, webkitCompassHeading: compass, webkitCompassAccuracy: 10 });
-    near(follow(event(30, 30), 0, 0), 30);
-    for (let i = 1; i < 200; i++) near(follow(event(95, 210), 0, i * 16), 30, .5); // past upright the compass can flip
+    near(follow(event(30, 30), 0, 0).az, 30);
+    for (let i = 1; i < 200; i++) near(follow(event(95, 210), 0, i * 16).az, 30, .5); // past upright the compass can flip
   });
   test('iPhone: switched on while upright it uses the compass, and corrects itself in a better position', () => {
     const follow = tracker(), event = (beta, compass) => ({ absolute: false, alpha: 200, beta, gamma: 0, webkitCompassHeading: compass, webkitCompassAccuracy: 10 });
-    near(follow(event(85, 40), 0, 0), 40);
-    let v; for (let i = 1; i < 300; i++) v = follow(event(40, 30), 0, i * 16);
+    near(follow(event(85, 40), 0, 0).az, 40);
+    let v; for (let i = 1; i < 300; i++) v = follow(event(40, 30), 0, i * 16).az;
     near(v, 30, 1);
+  });
+  test('the tilt is smoothed and followed as well', () => {
+    const follow = tracker(), at = (el, i) => follow({ absolute: true, alpha: 0, beta: 90 + el, gamma: 0 }, 0, i * 16).el;
+    expect(at(-10, 0)).toBeCloseTo(-10, 6);
+    let v; for (let i = 1; i < 200; i++) { v = at(-10 + 3 * Math.sin(i * 2.4), i); if (i > 60) expect(Math.abs(v + 10)).toBeLessThan(1); }
+    for (let i = 200; i < 300; i++) v = at(20, i);
+    expect(Math.abs(v - 20)).toBeLessThan(.5);
   });
 });

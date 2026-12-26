@@ -7,7 +7,7 @@ import {usableBulletin,problemHits} from './bulletin.js';
 import {LAYERS,cardRGB,RELIEF,RIDGES,RIDGE_MIN_JUMP,CONTOURS,NO_DATA,LABELS,SKYLINE_AT} from './theme.js';
 
 // panorama image covers TOP..BOTTOM degrees; the screen shows a window of it (VIEW degrees high, divided by the zoom) that can be moved up and down
-const PPD=8, TOP=60, BOTTOM=-60, VIEW=70, W=360*PPD, H=(TOP-BOTTOM)*PPD, R=6371000;
+const PPD=8, TOP=90, BOTTOM=-90, VIEW=70, W=360*PPD, H=(TOP-BOTTOM)*PPD, R=6371000;
 let cv, g; // canvas and its context, set by initPanorama
 let pano, relief, rated, ratedFor=null, unknown=false, contourLines, contourPts=new Map(), hits, peaks=[],
   gaps,  // per column [{top,bottom}]: directions where elevation data is missing
@@ -15,7 +15,7 @@ let pano, relief, rated, ratedFor=null, unknown=false, contourLines, contourPts=
 let layer=null, contoursOn=true; // colour layer 'slopes' | 'grm' | 'snowcard' | 'slabs' | null
 const riskLayer=()=>layer in RATE?layer:null;
 const visible=()=>VIEW/view.zoom; // degrees from the top to the bottom of the screen
-const clampEl=el=>Math.max(BOTTOM+visible()/2,Math.min(TOP-visible()/2,el));
+const clampEl=el=>Math.max(BOTTOM,Math.min(TOP,el)); // the middle of the screen: from straight down to straight up
 const wrap=az=>((az%360)+360)%360;
 
 // ---- risk layers: texts and colours (theme.js) ----
@@ -242,9 +242,11 @@ export function draw(){
   updateDir();
   if(!pano) return;
   const s=scale(), span=w/s, left=view.az*PPD-span/2;
+  const image=riskLayer()&&rated?rated:layer==='slopes'?pano:relief, below=(H-offY())*s; // y where the picture ends
   // +1 px overlap hides the hairline where the 360° image wraps
   for(let x=((-left%W)+W)%W-W; x<span; x+=W){
-    g.drawImage(riskLayer()&&rated?rated:layer==='slopes'?pano:relief,0,offY(),W,visible()*PPD,x*s,0,W*s+1,h);
+    g.drawImage(image,0,offY(),W,visible()*PPD,x*s,0,W*s+1,h);
+    if(below<h) g.drawImage(image,0,H-1,W,1,x*s,below-1,W*s+1,h-below+1); // past the point under the feet: ground, not sky
   }
   if(contoursOn) drawLines(contourLines,CONTOURS.lines,s,left,span);
   drawLines(ridges,RIDGES,s,left,span);
@@ -364,14 +366,14 @@ function fitView(){
   const at=Math.max(SKYLINE_AT,Math.min(.65,(LABELS.minBase+LABELS.clear+6)/cv.clientHeight));
   view.el=clampEl(sky+(at-.5)*visible());
 }
-// turned by hand. onTurn: the phone steers the view, it takes the turn as a correction
+// turned by hand. onTurn(daz,el): the phone steers the view; it takes the turn as a correction. el: the new elevation, null if only turned
 let onTurn=null;
 export const setTurnListener=f=>{ onTurn=f; };
-const turn=(daz,del)=>{ view.az=wrap(view.az+daz); view.el=clampEl(view.el+del); if(daz) onTurn?.(daz); };
+const turn=(daz,del)=>{ view.az=wrap(view.az+daz); view.el=clampEl(view.el+del); if(daz||del) onTurn?.(daz,del?view.el:null); };
 const look=(daz,del)=>{ turn(daz,del); $('info').hidden=true; draw(); };
 // view direction from outside (sensor), drawn at most once per frame
 let frame=0;
-export function setDirection(az){ view.az=wrap(az); frame||=requestAnimationFrame(()=>{ frame=0; draw(); }); }
+export function setDirection(az,el){ view.az=wrap(az); view.el=clampEl(el); frame||=requestAnimationFrame(()=>{ frame=0; draw(); }); }
 // zooms by f around the spot dx,dy pixels from the middle; ppd: screen pixels per degree before
 export const ZOOM={min:.6,max:4}; // beyond 4 the picture only gets blurred, it has 8 pixels per degree
 export function zoomed({az,el,zoom},f,dx,dy,ppd){
@@ -380,14 +382,14 @@ export function zoomed({az,el,zoom},f,dx,dy,ppd){
 }
 function zoomBy(f,x=cv.clientWidth/2,y=cv.clientHeight/2){
   // while the phone steers, the direction stays
-  Object.assign(view,zoomed(view,f,onTurn?0:x-cv.clientWidth/2,y-cv.clientHeight/2,scale()*PPD));
+  Object.assign(view,zoomed(view,f,onTurn?0:x-cv.clientWidth/2,onTurn?0:y-cv.clientHeight/2,scale()*PPD));
   view.el=clampEl(view.el); $('info').hidden=true; draw();
 }
 let infoAt=null; // tapped spot shown on the info card
 // connects the canvas: drag, pinch, wheel, keys, tap. moveTo(lat,lon) moves the viewpoint, false if not possible now
 export function initPanorama({moveTo}){
   cv=$('c'); g=cv.getContext('2d');
-  const fingers=new Map(); let start=null, moved=false; // pointerId -> {x,y}
+  const fingers=new Map(); let start=null, moved=false, upDown=false; // pointerId -> {x,y}
   cv.onpointerdown=e=>{
     if(!fingers.size){ start={x:e.clientX,y:e.clientY}; moved=false; } else moved=true; // a second finger: no tap
     fingers.set(e.pointerId,{x:e.clientX,y:e.clientY}); cv.setPointerCapture(e.pointerId);
@@ -395,20 +397,21 @@ export function initPanorama({moveTo}){
   cv.onpointermove=e=>{
     const p=fingers.get(e.pointerId); if(!p) return;
     if(!moved&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<=3) return;
-    if(!moved){ moved=true; $('info').hidden=true; }
+    if(!moved){ moved=true; $('info').hidden=true; upDown=Math.abs(e.clientY-start.y)>Math.abs(e.clientX-start.x); }
     const other=[...fingers].find(([id])=>id!==e.pointerId)?.[1], k=1/scale()/PPD;
     if(other){ // pinch: each finger moves the middle by half its way
       const before=Math.hypot(p.x-other.x,p.y-other.y), after=Math.hypot(e.clientX-other.x,e.clientY-other.y);
-      turn(onTurn?0:-(e.clientX-p.x)/2*k,(e.clientY-p.y)/2*k);
+      if(!onTurn) turn(-(e.clientX-p.x)/2*k,(e.clientY-p.y)/2*k);
       if(before>10&&after>10) zoomBy(after/before,(e.clientX+other.x)/2,(e.clientY+other.y)/2);
-    }else turn(-(e.clientX-p.x)*k,(e.clientY-p.y)*k); // the image follows the finger: drag down to look up
+    }else // the image follows the finger: drag down to look up. While the phone steers a drag corrects only one of the two directions
+      turn(onTurn&&upDown?0:-(e.clientX-p.x)*k,onTurn&&!upDown?0:(e.clientY-p.y)*k);
     p.x=e.clientX; p.y=e.clientY; draw();
   };
   cv.onpointercancel=e=>fingers.delete(e.pointerId);
   cv.onpointerup=e=>{
     fingers.delete(e.pointerId);
     if(moved||!hits) return;
-    const s=scale(), col=((Math.round(view.az*PPD+(e.offsetX-cv.clientWidth/2)/s))%W+W)%W, row=e.offsetY/s+offY();
+    const s=scale(), col=((Math.round(view.az*PPD+(e.offsetX-cv.clientWidth/2)/s))%W+W)%W, row=Math.min(H-1,e.offsetY/s+offY());
     const h=hits[col].find(q=>row>=q.top&&row<q.bottom);
     const gap=!h&&gaps[col].some(q=>row>=q.top&&row<q.bottom);
     $('info').hidden=false;
