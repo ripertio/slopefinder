@@ -10,14 +10,16 @@ const mapTile = readFileSync(new URL('../../icon-192.png', import.meta.url)); //
 const ownTile = '12/2166/1432'; // the field around the default viewpoint
 const JSON_FILES = {
   // own tiles/ are not in git: the same single tile everywhere, also where the real ones exist
-  '/tiles/manifest.json': JSON.stringify({ tiles: { [ownTile]: { res_m: 10 } }, zooms: [12] }),
+  '/tiles/manifest.json': JSON.stringify({ generated: '2026-01-02T03:00:00+00:00', tiles: { [ownTile]: { res_m: 10 } }, zooms: [12] }),
   '/tiles/peaks.json': fixture('peaks.json'),
   '/micro-regions/DE-BY_micro-regions.geojson.json': fixture('regions.json'),
   '/eaws_bulletins/2026-01-15/2026-01-15-DE-BY.de.json': fixture('bulletin.json'),
 };
 
 export const test = base.extend({
-  fixedData: [async ({ page, baseURL }, use) => {
+  aboutSeen: [true, { option: true }], // false: first visit, the info sheet opens by itself
+  fixedData: [async ({ page, baseURL, aboutSeen }, use) => {
+    if (aboutSeen) await page.addInitScript(() => localStorage.setItem('aboutSeen', 'true'));
     const unexpected = [], errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.clock.setFixedTime(NOW);

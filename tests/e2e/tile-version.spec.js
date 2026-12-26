@@ -16,7 +16,8 @@ for (const z of [11, 12, 13, 14]) {
 }
 
 let server, url, state;
-test.beforeEach(async () => {
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('aboutSeen', 'true')); // no info sheet over the page
   state = { version: 1, down: false, tile: () => true }; // tile(n): does the n-th tile request get an answer?
   let asked = 0;
   server = createServer(async (req, res) => {
@@ -92,4 +93,13 @@ test('Offline-Feld bleibt nutzbar, bis alle neuen Kacheln geladen sind', async (
   await page.reload();
   await elevation(page, '2.000');
   await expect(page.locator('#status')).toBeHidden();
+});
+
+test('Info-Seite geht auch offline auf', async ({ page }) => {
+  await firstVisit(page);
+  state.down = true;
+  await page.reload();
+  await page.locator('#about').click();
+  await expect(page.locator('#aboutSheet')).toBeVisible();
+  await expect(page.locator('#tilesDate')).toContainText('1. Januar 2026');
 });

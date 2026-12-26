@@ -1,7 +1,7 @@
 // Start of the app: connects the modules, settings sheet, layers and legend.
 import {NAMES} from './risk.js';
 import {$,DE,fmt,setStatus,load,save,loadSymbols} from './util.js';
-import {loadManifest,loadArea,retryTiles,clearTiles,elevBest} from './terrain.js';
+import {loadManifest,loadArea,retryTiles,clearTiles,elevBest,tileVersion} from './terrain.js';
 import {usableBulletin,maxLevel,showBulletin,showIfChanged,loadBulletin,watchBulletin} from './bulletin.js';
 import {initMap} from './map.js';
 import {initOffline,offlineFields,updateOfflineInfo,updateFields} from './offline.js';
@@ -49,7 +49,7 @@ async function run(){
 async function runBulletin(lat,lon){
   if(!await loadBulletin(lat,lon)) return; // moved on meanwhile
   if(drawn) recolour(); else updateLegend();
-  showIfChanged($('bullOnStart').checked);
+  showIfChanged($('bullOnStart').checked&&!$('aboutSheet').open); // not on top of the info sheet
 }
 let shown=null; // place of the panorama {lat,lon,missing}, missing: number of tiles that could not be loaded
 async function runTerrain(lat,lon){
@@ -122,7 +122,15 @@ $('settings').addEventListener('close',()=>{
   if(posKey()!==shownAt&&Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=85&&Math.abs(lon)<=180) run();
 });
 $('settingsBtn').onclick=openSettings;
-$('about').onclick=()=>{ $('limits').open=true; openSettings(); };
+// info sheet: opens by itself until it has been closed once
+function showAbout(){
+  const built=new Date(tileVersion());
+  if(!isNaN(built)) $('tilesDate').textContent=`Kacheln vom ${built.toLocaleDateString('de-DE',{day:'numeric',month:'long',year:'numeric'})}.`;
+  $('aboutSheet').showModal(); $('aboutSheet').focus(); $('aboutSheet').scrollTop=0;
+}
+$('about').onclick=showAbout;
+$('aboutBtn').onclick=()=>{ $('settings').close(); showAbout(); };
+$('aboutSheet').addEventListener('close',()=>save('aboutSeen',true));
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 // a tap outside a sheet (on the dimmed panorama) closes it; Esc closes it too (built into modal dialogs)
 for(const d of document.querySelectorAll('dialog.sheet')) d.addEventListener('click',e=>{
@@ -163,7 +171,7 @@ function notice(text){
   const before=$('status').textContent; setStatus(text);
   setTimeout(()=>{ if($('status').textContent===text) setStatus(before===text?'':before); },5000);
 }
-$('follow').hidden=!matchMedia('(any-pointer:coarse)').matches; // phones and tablets
+$('follow').hidden=$('followKey').hidden=!matchMedia('(any-pointer:coarse)').matches; // phones and tablets
 $('follow').onclick=()=>{
   if(stopFollowing){ stopFollowing(); following(null); return; }
   let shown=null;
@@ -219,4 +227,4 @@ initMap({moveTo,fields:offlineFields,
 initOffline();
 addEventListener('resize',panorama.draw);
 panorama.draw();
-loadManifest().then(panorama.loadLocalPeaks).then(run).then(updateFields); // new tiles for the saved fields only after the panorama
+loadManifest().then(()=>{ if(!load('aboutSeen')) showAbout(); }).then(panorama.loadLocalPeaks).then(run).then(updateFields); // new tiles for the saved fields only after the panorama

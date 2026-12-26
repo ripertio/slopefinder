@@ -91,34 +91,40 @@
     <p class="hint">Speichert Gelände, Gipfelnamen und den aktuellen Lagebericht. Offline zeigt die App, wie alt der Lagebericht ist. Als App installieren: im Browser-Menü „Zum Home-Bildschirm“.</p>
     <button id="clearOffline" class="secondary" style="margin-top:10px">Offline-Daten löschen</button>
   </div>
-  <details id="limits">
-    <summary>Grenzen und Datenquellen</summary>
-    <p>Prototyp. Nicht eingefärbt heißt nicht sicher. Immer den offiziellen Lagebericht lesen.</p>
-    <p>Höhendaten: Bodensee bis Davos, St. Gallen bis Reutte (Allgäu, Vorarlberg, Arlberg, Ostschweiz, Liechtenstein) 10–20 m LiDAR, sonst gröber. Hänge können steiler sein als dargestellt.</p>
-    <p>Nicht berücksichtigt: Auslaufzonen, lokale Triebschneeansammlungen, Schneedeckenaufbau.</p>
-    <p>Waldgrenze angenommen mit 1600 m (Untergrenze) bzw. 1900 m (Obergrenze).</p>
-    <p>Risiko-Ebenen (GRM, SnowCard, SLABS): eigene Umsetzungen, flächig statt für eine Route. „Kritisch“ heißt: Exposition und Höhe liegen in der Kernzone des Lageberichts;
-      nennt er keine, gilt bei GRM und SnowCard alles als kritisch. Ein Lagebericht für das ganze Panorama, ohne Zwischenstufen, Wald und spontane Lawinen. Bei Stufe 5 keine Bewertung: Verzicht.
-      Ohne gültigen Lagebericht zeigen die Ebenen alle Steilhänge. Die Methoden können sich widersprechen; im Zweifel zählt die strengere. Sie ersetzen nicht die Beurteilung im Gelände.</p>
-    <p>Mit dem Handy drehen: Handy-Kompasse weichen leicht um mehrere Grad ab, neben Metall, Magneten oder Lawinenverschüttetensuchgeräten mehr. Mit einem bekannten Gipfel vergleichen und das Bild mit dem Finger zurechtschieben; die Korrektur bleibt, bis du sie antippst oder die App schließt. Der Unterschied zwischen magnetischem und geografischem Norden ist eingerechnet (World Magnetic Model 2025, angenähert für den Alpenraum).</p>
-    <p>GRM: Grafische Reduktionsmethode des SLF, beschrieben im <a href="https://wiki.skitourenguru.com/de/articles/a0004.html" target="_blank" rel="noopener">Skitourenguru-Wiki</a>.
-      Außerhalb der Kernzone eine Stufe tiefer. Steilste Stelle (etwa 20 × 20 m) im Umkreis von 20 m (Stufe 1–2), 70 m (3) bzw. 100 m (4). Erhöht ab 40/35/30/25° bei Stufe 1/2/3/4, hoch ab 5° darüber.</p>
-    <p>SnowCard: nach dem <a href="https://www.alpenverein.de/artikel/3-fragen-zum-risikocheck-mit-der-snowcard_72eba809-63ae-4d59-94fa-e364d970bc38" target="_blank" rel="noopener">Risikocheck des Deutschen Alpenvereins</a>,
-      Grenzwerte aus den Grafiken „günstig“ und „ungünstig“ abgelesen, kein Angebot des DAV. Unter 27° nicht bewertet, auch wenn GRM oder SLABS dort schon erhöhtes Risiko zeigen; über 42° endet die Grafik, die erreichte Farbe bleibt (mindestens Gelb).
-      Umkreis 20/40/70/100 m bei Stufe 1/2/3/4: vereinfacht, der DAV verlangt ab Stufe 3 den ganzen Hang mit Auslauf, bei Stufe 4 auch Gegenhänge.</p>
-    <p>SLABS: Modell aus B. Degraeuwe, G. Schmudlach, K. Winkler, J. Köhler (2024):
-      <a href="https://doi.org/10.1016/j.coldregions.2024.104169" target="_blank" rel="noopener">SLABS: An improved probabilistic method to assess the avalanche risk on backcountry ski tours</a>,
-      Cold Regions Science and Technology 221, 104169, CC BY 4.0. Kurven aus Tabelle 1 und Abb. 2 rekonstruiert; erhöht ab dem 2,52-fachen, hoch ab dem 6,73-fachen Durchschnittsrisiko (Abb. 3).
-      Hangbereich bis 4 km Entfernung mit feinen Höhendaten: vor allem hangaufwärts, bis zur nächsten Geländekante (angenähert, Schwellenwert aus den Abbildungen im Paper abgeleitet; ohne Wald und ohne Anpassung an Rücken und Rinnen).
-      Sonst ein 70-m-Quadrat. Vereinfacht: Anteil kritischer Expositionen nach Fläche statt nach Winkelbereich. Stufe 1 ohne Kernzone: West über Nord bis Südost über 2000 m gilt als kritisch.
-      Trainiert mit Schweizer Unfällen und Lageberichten bis Stufe 4. Nicht das Verfahren auf skitourenguru.ch (dort für Routen und mit weiteren Anpassungen).</p>
-    <p>Gelände: Digital LiDAR-Terrain Models of Europe (Version 25). Collected and resampled by Sonny. CC BY 4.0.
-      Außerhalb: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Mapzen Terrain Tiles und ihre Quellen</a>.
-      Lagebericht: <a href="https://www.avalanches.org/" target="_blank" rel="noopener">EAWS-Lawinenwarndienste</a>.
-      Gipfelnamen: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a>.
-      Lawinenproblem-Symbole: <a href="https://www.avalanches.org/downloads/" target="_blank" rel="noopener">EAWS</a>.</p>
-  </details>
+  <button id="aboutBtn" class="secondary">Über Slopefinder: Quellen und Grenzen</button>
   <button class="secondary" data-close>Schließen</button>
+</dialog>
+
+<dialog id="aboutSheet" class="sheet about" tabindex="-1" aria-label="Über Slopefinder">
+  <button class="collapse" data-close aria-label="Einklappen"><img src="icons/ui/collapse.svg" width="14" height="14" alt=""></button>
+  <div class="label">Über</div>
+  <h1>Slopefinder</h1>
+  <p>Bergpanorama mit eingefärbten Steilhängen und dem Lagebericht der Region.</p>
+  <div class="warn">
+    <p><strong>Slopefinder ersetzt weder den Lagebericht noch die eigene Beurteilung im Gelände.</strong></p>
+    <p>Geprüft ist nur die Berechnung der Hangneigung, alles andere ist experimentell. Hänge können steiler sein als dargestellt. Nicht eingefärbt heißt nicht sicher.</p>
+    <p><strong>Nutzung auf eigene Verantwortung.</strong></p>
+  </div>
+  <h2>Tasten rechts</h2>
+  <ul class="keys">
+    <li><img src="icons/ui/settings.svg" width="24" height="24" alt="">Einstellungen</li>
+    <li id="followKey"><img src="icons/ui/follow.svg" width="24" height="24" alt="">Bild dreht sich mit dem Handy</li>
+    <li><img src="icons/ui/map.svg" width="24" height="24" alt="">Standpunkt wählen, Felder offline speichern</li>
+    <li><img src="icons/ui/compass.svg" width="24" height="24" alt="">Blickrichtung; antippen: zu meinem Standort</li>
+    <li><img src="icons/ui/layers.svg" width="24" height="24" alt="">Hangneigung, Risiko-Ebenen, Höhenlinien</li>
+  </ul>
+  <h2>Grenzen</h2>
+  <p>Nicht berücksichtigt: Auslaufzonen, lokaler Triebschnee, Schneedeckenaufbau, Wald. Lagebericht nur für Bayern, Tirol und Vorarlberg. Schraffiert: keine Höhendaten.</p>
+  <h2>Stand</h2>
+  <p>Lagebericht: Datum und Gültigkeit stehen oben. Gelände: <span id="tilesDate">Datum unbekannt.</span></p>
+  <h2>Quellen</h2>
+  <p>Gelände: <a href="https://sonny.4lima.de/" target="_blank" rel="noopener">Sonny</a> (<a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a>, umgerechnet), außerhalb <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Mapzen und deren Quellen</a>.
+    Lagebericht: Lawinenwarndienste <a href="https://lawinen.report/" target="_blank" rel="noopener">Tirol</a> (CC BY 4.0), <a href="https://lawinenwarndienst.bayern.de/" target="_blank" rel="noopener">Bayern</a>, <a href="https://warnung.vorarlberg.at/" target="_blank" rel="noopener">Vorarlberg</a>.
+    Symbole: © <a href="https://www.avalanches.org/downloads/" target="_blank" rel="noopener">EAWS</a>.
+    Gipfel: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a> (ODbL).
+    Karte: © <a href="https://opentopomap.org/" target="_blank" rel="noopener">OpenTopoMap</a> (CC BY-SA).
+    Risiko-Ebenen, eigene Umsetzung: <a href="https://wiki.skitourenguru.com/de/articles/a0004.html" target="_blank" rel="noopener">GRM</a>, <a href="https://www.alpenverein.de/artikel/3-fragen-zum-risikocheck-mit-der-snowcard_72eba809-63ae-4d59-94fa-e364d970bc38" target="_blank" rel="noopener">SnowCard</a>, <a href="https://doi.org/10.1016/j.coldregions.2024.104169" target="_blank" rel="noopener">SLABS</a> (Degraeuwe et al. 2024, CC BY 4.0).</p>
+  <button class="secondary" data-close>Verstanden</button>
 </dialog>
 
 <script type="module" src="js/app.js"></script>
