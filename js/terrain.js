@@ -111,6 +111,16 @@ export function elevBest(lat,lon,z){
   return {h:NaN,z:-1};
 }
 
+let failed=[]; // tiles of the last area that could not be loaded
+async function loadAll(keys,onTile){ // -> how many are missing
+  const left=failed=[];
+  await Promise.all(keys.map(async k=>{
+    try{ await loadTile(...k.split('/').map(Number)); }catch(e){ left.push(k); }
+    onTile?.();
+  }));
+  return left.length;
+}
+export const retryTiles=()=>loadAll(failed);
 export async function loadArea(lat,lon,onProgress){
   const need=new Set();
   for(let az=0;az<360;az+=1) for(let d=0;d<=MAXD+200;d+=150){
@@ -120,12 +130,8 @@ export async function loadArea(lat,lon,onProgress){
       for(const ox of [-.02,.02]) for(const oy of [-.02,.02]) need.add(`${z}/${Math.floor(x+ox)}/${Math.floor(y+oy)}`);
     }
   }
-  let done=0, missing=0;
-  await Promise.all([...need].map(async k=>{
-    try{ await loadTile(...k.split('/').map(Number)); }catch(e){ missing++; }
-    onProgress(++done,need.size);
-  }));
-  return missing; // offline outside a saved area: render what is there, but say so
+  let done=0;
+  return loadAll([...need],()=>onProgress(++done,need.size)); // offline outside a saved area: render what is there, but say so
 }
 export const clearTiles=()=>{ tiles.clear(); grids.clear(); };
 // own tiles, for the offline fields

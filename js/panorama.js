@@ -339,7 +339,8 @@ function labelContours(s,w,h,left,used){
 
 // ---- interface for app.js ----
 // calculates the panorama for a position and raises the view to the skyline
-export function show(lat,lon,filter){ renderPanorama(lat,lon,filter); fitView(); draw(); }
+// keepView: same place with more terrain data, do not move the view
+export function show(lat,lon,filter,keepView){ renderPanorama(lat,lon,filter); if(!keepView) fitView(); draw(); }
 // colours again after a change of the filter
 export function repaint(filter){ if(hits){ paint(filter); draw(); } }
 export function setLayer(name,filter){

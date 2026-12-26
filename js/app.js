@@ -1,7 +1,7 @@
 // Start of the app: connects the modules, settings sheet, layers and legend.
 import {NAMES} from './risk.js';
 import {$,DE,fmt,setStatus,load,save,loadSymbols} from './util.js';
-import {loadManifest,loadArea,clearTiles,elevBest} from './terrain.js';
+import {loadManifest,loadArea,retryTiles,clearTiles,elevBest} from './terrain.js';
 import {usableBulletin,maxLevel,showBulletin,showIfChanged,loadBulletin,watchBulletin} from './bulletin.js';
 import {initMap} from './map.js';
 import {initOffline,offlineFields,updateOfflineInfo,updateFields} from './offline.js';
@@ -50,22 +50,45 @@ async function runBulletin(lat,lon){
   if(drawn) recolour(); else updateLegend();
   showIfChanged($('bullOnStart').checked);
 }
+let shown=null; // place of the panorama {lat,lon,missing}, missing: number of tiles that could not be loaded
 async function runTerrain(lat,lon){
+  shown=null;
   try{
     showPosition(lat,lon);
     setStatus('Gelände wird geladen…');
     const missing=await loadArea(lat,lon,(done,all)=>setStatus(`Gelände wird geladen ${done}/${all}`));
-    setStatus('Panorama wird berechnet…');
-    await new Promise(r=>setTimeout(r,30));
-    panorama.show(lat,lon,readFilter()); drawn=true; showPosition(lat,lon);
-    updateLegend(); updateNoData();
-    setStatus('Gipfelnamen werden geladen…');
-    await panorama.loadPeaks(lat,lon); panorama.draw();
-    // gaps are unknown terrain, not safe terrain: keep the warning visible
-    setStatus(missing?`${missing} Geländekacheln fehlen${navigator.onLine?'':' (offline)'}: dort gröbere Daten oder Lücken. Lücken sind nicht geprüftes Gelände.`:'');
+    await drawTerrain({lat,lon,missing});
   }catch(e){ setStatus('Fehler: '+e.message); clearTiles(); }
   busy=false;
 }
+async function drawTerrain(place,keepView){
+  const {lat,lon,missing}=place;
+  setStatus('Panorama wird berechnet…');
+  await new Promise(r=>setTimeout(r,30));
+  panorama.show(lat,lon,readFilter(),keepView); drawn=true; shown=place; showPosition(lat,lon);
+  updateLegend(); updateNoData();
+  setStatus('Gipfelnamen werden geladen…');
+  await panorama.loadPeaks(lat,lon); panorama.draw();
+  // gaps are unknown terrain, not safe terrain: keep the warning visible
+  setStatus(missing?`${missing} Geländekacheln fehlen${navigator.onLine?'':' (offline)'}: dort gröbere Daten oder Lücken. Lücken sind nicht geprüftes Gelände.`:'');
+}
+// Missing tiles are asked for again every minute, back online and back in the foreground. Slopes and risk next to a gap depend
+// on them too, so everything is calculated again when some have arrived.
+let retrying=null; // the place it is done for; a move ends it, also if the connection hangs
+async function retryTerrain(){
+  const place=shown;
+  if(busy||!place?.missing||retrying===place||!navigator.onLine) return;
+  retrying=place;
+  const nothing=!Number.isFinite(elevBest(place.lat,place.lon,14).h), missing=await retryTiles();
+  if(retrying===place) retrying=null;
+  if(busy||shown!==place||missing>=place.missing) return;
+  busy=true; panorama.hideInfo();
+  try{ await drawTerrain({...place,missing},!nothing); }catch(e){ setStatus('Fehler: '+e.message); }
+  busy=false;
+}
+setInterval(retryTerrain,6e4);
+addEventListener('online',retryTerrain);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) retryTerrain(); });
 // another bulletin, or none any more, for the panorama on the screen; the info card may quote the old one
 const recolour=()=>{ panorama.hideInfo(); rerender(); };
 // Compass button: moves to the current location. Blue while the viewpoint is there, grey otherwise (also while unknown).
